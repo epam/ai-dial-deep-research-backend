@@ -48,7 +48,10 @@ def build_prep_agent(
         model=get_chat_model(LLMModelConfig()),
         tools=tools,
         system_prompt=render_prep_agent_system(
-            agent_name=prompts.agent_name, today_date=today_date, data_sources=data_sources
+            agent_name=prompts.agent_name,
+            today_date=today_date,
+            data_sources=data_sources,
+            client_rules=prompts.client_rules,
         ),
         middleware=[
             *agent_logging_middleware("preparation"),

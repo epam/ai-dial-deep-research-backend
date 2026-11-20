@@ -793,17 +793,25 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
 
 
 class RuleStep(StrEnum):
-    """The research steps a quality rule can instruct. Each value is the rule's field for it."""
+    """The steps a quality rule can instruct: the five research steps and the preparation agent,
+    which only client rules instruct. Each value is the rule's field for it."""
 
     RESEARCH_AGENT = "research_agent"
     RESEARCH_REVIEW = "research_review"
     REPORT_WRITER = "report_writer"
     REPORT_REVIEW_BLIND = "report_review_blind"
     REPORT_REVIEW_GROUNDED = "report_review_grounded"
+    PREPARATION_AGENT = "preparation_agent"
+
+
+# The steps that run after the plan is approved, which the application's generic rules instruct.
+RESEARCH_STEPS: tuple[RuleStep, ...] = tuple(
+    step for step in RuleStep if step is not RuleStep.PREPARATION_AGENT
+)
 
 
 class QualityRule(BaseModel):
-    """One rule, as the instruction it gives each research step.
+    """One rule, as the instruction it gives each step.
 
     A rule's parts live together so that they cannot drift apart: what the research agent is asked
     to retrieve, what research review counts as a gap, what the writer presents and what a report
@@ -854,6 +862,14 @@ class QualityRule(BaseModel):
         " keeps content out of the report belongs in report_review_blind, where the rule on"
         " removing excluded content and the check that every fact of the question is answered both"
         " rely on it. Set at most one of report_review_blind and report_review_grounded.",
+    )
+    preparation_agent: str | None = Field(
+        default=None,
+        min_length=1,
+        description="What the preparation agent does for this rule. Before research starts, it"
+        " restates the user's query, writes the research plan and talks to the user. Set this part"
+        " for a rule that must hold in the query, the plan and those messages as well as in the"
+        " report, such as a term the channel never uses. Only client rules set it.",
     )
 
     def part(self, step: RuleStep) -> str | None:
@@ -920,10 +936,10 @@ class Prompts(BaseModel):
         description="This channel's own rules: what the research steps must do differently for this"
         " channel's sources, such as how its datasets document their methodology, which tool"
         " lists its documents, or which metadata key holds a publication's date. Each rule gives"
-        " any of the five steps an instruction: the research agent, research review, the report"
-        " writer, and one of the two report reviews. A step's prompt shows these rules after the"
-        " application's generic rules, and a client rule is followed where it is more specific than"
-        " a generic one. Rule names must be unique.",
+        " any of these steps an instruction: the preparation agent, the research agent, research"
+        " review, the report writer, and one of the two report reviews. A research step's prompt"
+        " shows these rules after the application's generic rules, and a client rule is followed"
+        " where it is more specific than a generic one. Rule names must be unique.",
     )
 
     @model_validator(mode="after")

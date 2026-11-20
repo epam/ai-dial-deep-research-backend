@@ -39,6 +39,7 @@ from dial_deep_research.app.research.source_selection import (
 )
 from dial_deep_research.app_properties import (
     DEFAULT_REPORT_STRUCTURE,
+    RESEARCH_STEPS,
     QualityRule,
     RuleStep,
 )
@@ -90,7 +91,7 @@ def _review_prompt() -> str:
 # --- The policy mechanism ---
 
 
-@pytest.mark.parametrize("step", list(RuleStep))
+@pytest.mark.parametrize("step", RESEARCH_STEPS)
 def test_every_step_gets_source_selection_then_faithful_relay(step: RuleStep) -> None:
     block = render_generic_rules(step, source_kinds=BOTH_SOURCE_KINDS, glossary=False)
     source_selection, faithful_relay = _HEADINGS[step]
@@ -101,7 +102,7 @@ def test_every_step_gets_source_selection_then_faithful_relay(step: RuleStep) ->
     assert block.index(statement) < block.index(faithful_relay)
 
 
-@pytest.mark.parametrize("step", list(RuleStep))
+@pytest.mark.parametrize("step", RESEARCH_STEPS)
 def test_every_step_gets_its_faithful_relay_parts(step: RuleStep) -> None:
     block = render_generic_rules(step, source_kinds=BOTH_SOURCE_KINDS, glossary=False)
     assert "### Faithful-relay terms\n\n" in block

@@ -74,7 +74,9 @@ descriptions alone. The research agent and the playground agent are also told wh
 calls failed, so they call those tools themselves, at most three times each; the research agent is
 also told not to repeat a call whose answer the string already shows. When the list of datasets
 failed, the preparation agent is told to plan a search of the available datasets instead of naming
-them.
+them. The preparation agent's prompt also carries the channel's client rules that give it a part,
+in a `<client_rules>` block, and no generic quality rule (see
+[source-selection](../openspec/specs/source-selection/spec.md)).
 
 The playground has a completion of its own and runs the same fetch at the start of its turn. The
 fetched data is never persisted: the next turn fetches it again.

@@ -20,7 +20,10 @@ def test_the_examples_are_counted_from_the_year_of_the_given_date() -> None:
 
 def test_the_agent_prompt_ends_a_span_of_years_with_the_current_year() -> None:
     prompt = prep_prompts.render_prep_agent_system(
-        agent_name="ACME", today_date="2026-10-28", data_sources=DataSources(text=_TEXT)
+        agent_name="ACME",
+        today_date="2026-10-28",
+        data_sources=DataSources(text=_TEXT),
+        client_rules=[],
     )
     assert 'in 2026, "the last 2 years" is 2025–2026' in prompt
     assert "Never shift such a span back to the" in prompt
