@@ -134,6 +134,9 @@ sequenceDiagram
         Note over A: every turn starts with the<br/>data-sources fetch, whose string<br/>the agent's prompt carries
         A->>T: update_query "restated or refined query"
         Note over T: a new query discards<br/>any plan and its approval
+        opt a client rule forbids a phrase the query uses
+            T->>L: phrase guard rewords that sentence
+        end
         T->>L: clarity check
         L-->>T: clarifying questions, or none
         T-->>A: questions to relay, or "query is clear"
@@ -146,6 +149,9 @@ sequenceDiagram
     loop one turn per exchange, until the plan is approved
         A->>T: update_plan [steps]
         Note over T: gate: requires a clear query
+        opt a client rule forbids a phrase a step uses
+            T->>L: phrase guard rewords that sentence
+        end
         T-->>A: recorded query + plan
         A-->>C: query + plan verbatim + state (plan recorded)
         C-->>U: plan to review
@@ -230,7 +236,7 @@ flowchart TD
   non-streaming request, whose state the SDK drops; and the refusal of a conversation whose report
   was delivered.
 - **A turn never fails once its report is written.** Every step after the report loop settled a
-  draft absorbs its own failure and logs one WARNING: the citation step, appending the report, the
+  draft absorbs its own failure and logs one WARNING: the phrase guard, the citation step, appending the report, the
   annotations, the citation log record and the final save, which makes no files call and saves the
   closing state when the full state cannot be saved.
 
@@ -486,7 +492,16 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   writes the first draft and every revision, branching on whether a draft already exists.
   Research-agent, research-review and report-review output never become assistant content;
   research-agent tool calls surface as timed DIAL debug stages. What reaches the user is that draft
-  after the delivery step below, the one permitted transformation between the two.
+  after the delivery steps below, the only permitted transformations between the two.
+- **Phrase guard** (`ResearchRunner._guard_report`, `app/phrase_guard.py`,
+  `app/research/report_guard.py`): on a channel whose client rules forbid a phrase, it runs once
+  per turn on the settled draft, before the citation step, whichever exit the report loop took: an
+  approved draft, the last version that went unreviewed, or the previous draft after a failed
+  revision. Code finds each use and splits the draft into sentences, headings and table cells; only
+  the parts with a use outside a known source name go to a small model, which keeps or rewords
+  each; code checks each answer. The drafts in `reports` stay as the writer wrote them. The same
+  guard checks the query and the steps that `update_query` and `update_plan` record. The
+  [forbidden-phrases](../openspec/specs/forbidden-phrases/spec.md) spec owns the rules.
 - **Report delivery** (`ResearchRunner._deliver_report`, `app/research/citations.py`,
   `app/research/references.py`, `app/research/file_sharing.py`,
   `app/research/document_metadata.py`,

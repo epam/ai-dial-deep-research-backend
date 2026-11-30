@@ -95,40 +95,6 @@
         "dial:propertyOrder": 4
       }
     },
-    "forbidden_phrases": {
-      "description": "Phrases this channel's reports must not contain. The application checks every reviewed draft for them itself, without asking a model, and tells the report writer the list. What to write in place of a phrase is said in a client rule. Phrases must be unique.",
-      "items": {
-        "additionalProperties": false,
-        "description": "A phrase the report must not contain, and the names it may still stand in.",
-        "properties": {
-          "phrase": {
-            "description": "The phrase the report must not contain. The application looks for it in every reviewed draft, ignoring case and treating spaces, line breaks and hyphens between its words alike, and asks for a revision when it finds it. A quotation in double quotation marks may keep the phrase.",
-            "minLength": 1,
-            "title": "Phrase",
-            "type": "string"
-          },
-          "allowed_names": {
-            "description": "Names that contain the phrase and stay in the report as written, such as the name of a dataset, a data series or a publication. Each name must contain the phrase.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Allowed Names",
-            "type": "array"
-          }
-        },
-        "required": [
-          "phrase"
-        ],
-        "title": "ForbiddenPhrase",
-        "type": "object"
-      },
-      "title": "Forbidden Phrases",
-      "type": "array",
-      "dial:meta": {
-        "dial:propertyKind": "server",
-        "dial:propertyOrder": 5
-      }
-    },
     "max_report_versions": {
       "default": 3,
       "description": "How many report versions may be written in one turn. Version 1 is the first draft; each later version is a rewrite the review demanded, costing one report call plus one report review. The last permitted version is delivered without another review — its verdict could not be acted on. 1 means the first draft is delivered unreviewed, with no review at all.",
@@ -137,7 +103,7 @@
       "type": "integer",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 6
+        "dial:propertyOrder": 5
       }
     },
     "references_section_name": {
@@ -148,7 +114,7 @@
       "type": "string",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 7
+        "dial:propertyOrder": 6
       }
     },
     "references_section_empty_text": {
@@ -159,7 +125,7 @@
       "type": "string",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 8
+        "dial:propertyOrder": 7
       }
     },
     "max_pill_title_chars": {
@@ -177,7 +143,7 @@
       "title": "Max Pill Title Chars",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 9
+        "dial:propertyOrder": 8
       }
     },
     "data_query_card_filter_max_line_chars": {
@@ -188,7 +154,7 @@
       "type": "integer",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 10
+        "dial:propertyOrder": 9
       }
     },
     "mcp_servers": {
@@ -540,7 +506,7 @@
       "type": "array",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 11
+        "dial:propertyOrder": 10
       }
     },
     "prompts": {
@@ -654,6 +620,22 @@
                 "default": null,
                 "description": "What the preparation agent does for this rule. Before research starts, it restates the user's query, writes the research plan and talks to the user. Set this part for a rule that must hold in the query, the plan and those messages as well as in the report, such as a term the channel never uses. Only client rules set it.",
                 "title": "Preparation Agent"
+              },
+              "forbidden_phrases": {
+                "description": "Phrases that the report, the research query and the plan must not use, for a rule about a term the channel never uses. Before Deep Research shows one of these texts, it looks for each phrase, ignoring case and treating spaces, line breaks, hyphens and dashes between its words alike. A small model then rewords each sentence that uses a phrase as this rule's report_writer part says, or its preparation_agent part for the query and the plan. A phrase stays in the name of a source and in a quotation that the sources hold word for word. Set report_writer or preparation_agent with it. Only client rules set it.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Forbidden Phrases",
+                "type": "array"
+              },
+              "allowed_names": {
+                "description": "Names that hold one of this rule's forbidden phrases and always stay as written, such as the name of a dataset, a data series or a publication. Write each name exactly as the sources write it, in the same case. The names of the channel's datasets and the titles of the documents a report cites need no entry here.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Allowed Names",
+                "type": "array"
               }
             },
             "required": [
@@ -674,7 +656,7 @@
       "type": "object",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 12
+        "dial:propertyOrder": 11
       }
     }
   },

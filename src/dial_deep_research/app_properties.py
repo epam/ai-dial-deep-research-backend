@@ -793,55 +793,25 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
 ]
 
 
-# What may stand between the words of a forbidden phrase: spaces, line breaks and hyphens.
-PHRASE_WORD_SEPARATORS = r"[\s\-\u2010\u2011]+"
+# What may stand between the words of a forbidden phrase: white space, including a line break, a
+# hyphen, a soft hyphen, and the Unicode hyphens and dashes.
+PHRASE_WORD_SEPARATORS = r"[\s\-\u00ad\u2010-\u2015]+"
 
 
 def phrase_words(text: str) -> list[str]:
-    """The words of a phrase or a name, split where spaces, line breaks or hyphens stand."""
+    """The words of a phrase or a name, split where white space, hyphens or dashes stand."""
     return [word for word in re.split(PHRASE_WORD_SEPARATORS, text.strip()) if word]
 
 
-class ForbiddenPhrase(BaseModel):
-    """A phrase the report must not contain, and the names it may still stand in."""
+def phrase_key(text: str) -> str:
+    """The words of a phrase in one spelling, so that two spellings of one phrase compare equal."""
+    return " ".join(word.casefold() for word in phrase_words(text))
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
-    phrase: str = Field(
-        min_length=1,
-        description="The phrase the report must not contain. The application looks for it in every"
-        " reviewed draft, ignoring case and treating spaces, line breaks and hyphens between its"
-        " words alike, and asks for a revision when it finds it. A quotation in double quotation"
-        " marks may keep the phrase.",
-    )
-    allowed_names: list[str] = Field(
-        default_factory=list,
-        description="Names that contain the phrase and stay in the report as written, such as the"
-        " name of a dataset, a data series or a publication. Each name must contain the phrase.",
-    )
-
-    @field_validator("phrase")
-    @classmethod
-    def _validate_phrase_has_a_word(cls, value: str) -> str:
-        if not phrase_words(value):
-            raise ValueError("must contain at least one word")
-        return value
-
-    @model_validator(mode="after")
-    def _validate_names_contain_the_phrase(self) -> ForbiddenPhrase:
-        # A name without the phrase exempts nothing, so it is a mistake in the configuration.
-        words = [word.casefold() for word in phrase_words(self.phrase)]
-        for name in self.allowed_names:
-            name_words = [word.casefold() for word in phrase_words(name)]
-            found = any(
-                name_words[start : start + len(words)] == words
-                for start in range(len(name_words) - len(words) + 1)
-            )
-            if not found:
-                raise ValueError(
-                    f"allowed name {name!r} does not contain the phrase {self.phrase!r}"
-                )
-        return self
+def phrase_pattern(text: str, *, ignore_case: bool) -> re.Pattern[str]:
+    """`text` as whole words, with any separator of `PHRASE_WORD_SEPARATORS` between its words."""
+    body = PHRASE_WORD_SEPARATORS.join(re.escape(word) for word in phrase_words(text))
+    return re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE if ignore_case else 0)
 
 
 class RuleStep(StrEnum):
@@ -923,6 +893,24 @@ class QualityRule(BaseModel):
         " for a rule that must hold in the query, the plan and those messages as well as in the"
         " report, such as a term the channel never uses. Only client rules set it.",
     )
+    forbidden_phrases: list[str] = Field(
+        default_factory=list,
+        description="Phrases that the report, the research query and the plan must not use, for a"
+        " rule about a term the channel never uses. Before Deep Research shows one of these texts,"
+        " it looks for each phrase, ignoring case and treating spaces, line breaks, hyphens and"
+        " dashes between its words alike. A small model then rewords each sentence that uses a"
+        " phrase as this rule's report_writer part says, or its preparation_agent part for the"
+        " query and the plan. A phrase stays in the name of a source and in a quotation that the"
+        " sources hold word for word. Set report_writer or preparation_agent with it. Only client"
+        " rules set it.",
+    )
+    allowed_names: list[str] = Field(
+        default_factory=list,
+        description="Names that hold one of this rule's forbidden phrases and always stay as"
+        " written, such as the name of a dataset, a data series or a publication. Write each name"
+        " exactly as the sources write it, in the same case. The names of the channel's datasets"
+        " and the titles of the documents a report cites need no entry here.",
+    )
 
     def part(self, step: RuleStep) -> str | None:
         """The rule's instruction to `step`, or `None` when it gives that step none."""
@@ -952,6 +940,41 @@ class QualityRule(BaseModel):
                 f"quality rule {self.name!r} sets no part; set at least one of"
                 f" {[step.value for step in RuleStep]}"
             )
+        return self
+
+    @field_validator("forbidden_phrases")
+    @classmethod
+    def _validate_phrases(cls, value: list[str]) -> list[str]:
+        keys = [phrase_key(phrase) for phrase in value]
+        if any(not key for key in keys):
+            raise ValueError("every forbidden phrase must hold at least one word")
+        duplicates = sorted({key for key in keys if keys.count(key) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate forbidden phrase(s): {duplicates}")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_phrase_rule(self) -> QualityRule:
+        if self.allowed_names and not self.forbidden_phrases:
+            raise ValueError(
+                f"quality rule {self.name!r} sets allowed_names without forbidden_phrases"
+            )
+        if self.forbidden_phrases and self.report_writer is None and self.preparation_agent is None:
+            # The rewording follows one of these two parts, so a rule with phrases needs one.
+            raise ValueError(
+                f"quality rule {self.name!r} sets forbidden_phrases without report_writer or"
+                " preparation_agent, which say what to write instead"
+            )
+        for name in self.allowed_names:
+            # A name without a phrase exempts nothing, so it is a mistake in the configuration.
+            if not any(
+                phrase_pattern(phrase, ignore_case=True).search(name)
+                for phrase in self.forbidden_phrases
+            ):
+                raise ValueError(
+                    f"allowed name {name!r} holds none of the forbidden phrases of quality rule"
+                    f" {self.name!r}"
+                )
         return self
 
     @model_validator(mode="after")
@@ -1002,6 +1025,17 @@ class Prompts(BaseModel):
             raise ValueError(f"duplicate client rule name(s): {duplicates}")
         return self
 
+    @model_validator(mode="after")
+    def _validate_unique_forbidden_phrases(self) -> Prompts:
+        # Two rules for one phrase could ask for two different replacements.
+        keys = [
+            phrase_key(phrase) for rule in self.client_rules for phrase in rule.forbidden_phrases
+        ]
+        duplicates = sorted({key for key in keys if keys.count(key) > 1})
+        if duplicates:
+            raise ValueError(f"forbidden phrase(s) set by more than one client rule: {duplicates}")
+        return self
+
 
 class ApplicationProperties(BaseModel):
     """One application instance's configuration ("channel")."""
@@ -1044,13 +1078,6 @@ class ApplicationProperties(BaseModel):
         " its length never consumes the writer's budget. Enforced by reviewing the finished report"
         " and revising it, never by cutting text off: a report over the ceiling is rewritten to fit"
         " while the version budget allows, and always ends at a complete sentence.",
-    )
-    forbidden_phrases: list[ForbiddenPhrase] = Field(
-        default_factory=list,
-        description="Phrases this channel's reports must not contain. The application checks every"
-        " reviewed draft for them itself, without asking a model, and tells the report writer the"
-        " list. What to write in place of a phrase is said in a client rule. Phrases must be"
-        " unique.",
     )
     max_report_versions: int = Field(
         default=3,
@@ -1141,18 +1168,6 @@ class ApplicationProperties(BaseModel):
                 "at most one MCP server of each type may be configured;"
                 f" more than one was given for: {repeated}"
             )
-        return self
-
-    @model_validator(mode="after")
-    def _validate_unique_forbidden_phrases(self) -> ApplicationProperties:
-        # Two entries for one phrase could give it different allowed names.
-        keys = [
-            " ".join(word.casefold() for word in phrase_words(entry.phrase))
-            for entry in self.forbidden_phrases
-        ]
-        duplicates = sorted({key for key in keys if keys.count(key) > 1})
-        if duplicates:
-            raise ValueError(f"duplicate forbidden phrase(s): {duplicates}")
         return self
 
     @model_validator(mode="after")

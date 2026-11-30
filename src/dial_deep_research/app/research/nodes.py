@@ -44,7 +44,6 @@ from pydantic import BaseModel
 from dial_deep_research.app.middleware import ImageBudgetMiddleware
 from dial_deep_research.app.tool_failures import RetryVerdict, ToolFailureMiddleware
 from dial_deep_research.app_properties import (
-    ForbiddenPhrase,
     GlossaryTools,
     QualityRule,
     ReportSection,
@@ -537,7 +536,6 @@ def make_report_node(
     emit_activity: ActivityEmitter,
     source_kinds: Collection[SourceKind],
     client_rules: Sequence[QualityRule],
-    forbidden_phrases: Sequence[ForbiddenPhrase] = (),
 ) -> ReportNode:
     """Build the report node: it writes the first draft, and every revision after it.
 
@@ -552,7 +550,6 @@ def make_report_node(
                 max_words=max_words,
                 references_name=references_name,
                 lookups=lookups,
-                forbidden_phrases=forbidden_phrases,
             )
         ),
         protected_sections=render_protected_section_names(sections),
@@ -765,7 +762,6 @@ def make_report_review_node(
     emit_activity: ActivityEmitter,
     source_kinds: Collection[SourceKind],
     client_rules: Sequence[QualityRule],
-    forbidden_phrases: Sequence[ForbiddenPhrase] = (),
 ) -> ReportReviewNode:
     """Build the report-review node: judge the draft, emit its result stage, decide the next step.
 
@@ -789,11 +785,7 @@ def make_report_review_node(
     judge against.
     """
     rules = build_report_rules(
-        sections=sections,
-        max_words=max_words,
-        references_name=references_name,
-        lookups=lookups,
-        forbidden_phrases=forbidden_phrases,
+        sections=sections, max_words=max_words, references_name=references_name, lookups=lookups
     )
     grounded_review_instructions = render_grounded_review_prompt(
         today_date=today_date,

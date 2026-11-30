@@ -31,12 +31,7 @@ from collections.abc import Sequence
 
 import regex
 
-from dial_deep_research.app_properties import (
-    PHRASE_WORD_SEPARATORS,
-    ForbiddenPhrase,
-    ReportSection,
-    phrase_words,
-)
+from dial_deep_research.app_properties import ReportSection
 
 from .citation_lookups import CitationLookups
 from .citations import (
@@ -74,22 +69,16 @@ def build_report_rules(
     max_words: int,
     references_name: str,
     lookups: CitationLookups,
-    forbidden_phrases: Sequence[ForbiddenPhrase] = (),
 ) -> tuple[ReportRule, ...]:
     """The rules for one turn, in the order they appear in the prompt.
 
     `lookups` is the turn's shared lookups, which also carry its captured data-query records.
-    `forbidden_phrases` is the channel's list; a channel without one gets no rule for it.
     """
-    phrase_rules = (
-        (ReportForbiddenPhraseRule(phrases=forbidden_phrases),) if forbidden_phrases else ()
-    )
     return (
         ReportStructureRule(sections=sections, references_name=references_name),
         ReportLengthRule(max_words=max_words),
         ReportHyperlinkRule(),
         ReportEmojiRule(),
-        *phrase_rules,
         ReportDataQueryRule(data_queries=lookups.data_queries),
         ReportDatasetIdRule(lookups=lookups),
         ReportDocumentIdRule(lookups=lookups),
@@ -233,44 +222,6 @@ class ReportEmojiRule(ReportRule):
         if not found:
             return []
         return [_EMOJI_VIOLATION.format(emojis=", ".join(f"`{emoji}`" for emoji in found))]
-
-
-class ReportForbiddenPhraseRule(ReportRule):
-    """The report carries none of the channel's forbidden phrases.
-
-    A phrase is found whatever its case, and with spaces, line breaks or hyphens between its
-    words. Two places keep it: one of the phrase's allowed names, such as the name of a data
-    series, and a quotation in double quotation marks that holds more than the phrase itself, so
-    that the rule never forces a misquotation. The phrase alone in quotation marks is reported.
-    Each phrase gives one violation, which quotes the lines it stands in so that a revision can
-    change those lines only.
-    """
-
-    def __init__(self, *, phrases: Sequence[ForbiddenPhrase]) -> None:
-        self._phrases = tuple(phrases)
-
-    def writer_instruction(self) -> str:
-        return _FORBIDDEN_PHRASES_INSTRUCTION.format(
-            phrases="\n".join(_render_forbidden_phrase(entry) for entry in self._phrases)
-        )
-
-    def violations(self, draft: str) -> list[str]:
-        quotations = [match.span(1) for match in _QUOTATION.finditer(draft)]
-        found: list[str] = []
-        for entry in self._phrases:
-            hits = _forbidden_hits(draft, entry=entry, quotations=quotations)
-            if not hits:
-                continue
-            lines = list(dict.fromkeys(_line_of(draft, start) for start, _ in hits))
-            found.append(
-                _FORBIDDEN_PHRASE_VIOLATION.format(
-                    phrase=entry.phrase,
-                    count=len(hits),
-                    lines="\n".join(f"- {line}" for line in lines),
-                    kept=_render_kept(entry),
-                )
-            )
-        return found
 
 
 class ReportDataQueryRule(ReportRule):
@@ -489,79 +440,6 @@ _EMOJI = regex.compile(
     r"|\p{Regional_Indicator}{2}"
     r"|[0-9#*]\ufe0f?\u20e3"
 )
-
-
-def _words_pattern(text: str) -> regex.Pattern[str]:
-    """`text` as whole words, in any case, with spaces, line breaks or hyphens between them."""
-    body = PHRASE_WORD_SEPARATORS.join(regex.escape(word) for word in phrase_words(text))
-    return regex.compile(rf"(?<!\w){body}(?!\w)", regex.IGNORECASE)
-
-
-# A quotation on one line, in straight or in curly double quotation marks; group 1 is its text.
-_QUOTATION = regex.compile(r'["\u201c]([^"\u201c\u201d\n]+)["\u201d]')
-
-
-def _forbidden_hits(
-    draft: str, *, entry: ForbiddenPhrase, quotations: Sequence[tuple[int, int]]
-) -> list[tuple[int, int]]:
-    """Where `entry`'s phrase stands in `draft` outside its allowed names and outside quotations."""
-    names = [
-        match.span()
-        for name in entry.allowed_names
-        for match in _words_pattern(name).finditer(draft)
-    ]
-    hits: list[tuple[int, int]] = []
-    for match in _words_pattern(entry.phrase).finditer(draft):
-        start, end = match.span()
-        if any(low <= start and end <= high for low, high in names):
-            continue
-        # A quotation that holds only the phrase quotes no source, so it is reported.
-        if any(
-            low <= start and end <= high and (low, high) != (start, end) for low, high in quotations
-        ):
-            continue
-        hits.append((start, end))
-    return hits
-
-
-def _line_of(draft: str, position: int) -> str:
-    start = draft.rfind("\n", 0, position) + 1
-    end = draft.find("\n", position)
-    return draft[start : end if end != -1 else len(draft)].strip()
-
-
-def _render_names(names: Sequence[str]) -> str:
-    return ", ".join(f'"{name}"' for name in names)
-
-
-def _render_forbidden_phrase(entry: ForbiddenPhrase) -> str:
-    line = f'- "{entry.phrase}"'
-    if entry.allowed_names:
-        line += f". It stays inside these names: {_render_names(entry.allowed_names)}"
-    return line
-
-
-def _render_kept(entry: ForbiddenPhrase) -> str:
-    kept = "The phrase stays only inside a quotation from a source in double quotation marks"
-    if entry.allowed_names:
-        kept += f", and inside these names: {_render_names(entry.allowed_names)}"
-    return kept + "."
-
-
-_FORBIDDEN_PHRASES_INSTRUCTION = """\
-## Forbidden phrases
-
-Do not write these phrases anywhere in the report: not in prose, headings, lists or tables. The
-application looks for each one whatever its case, and with spaces or hyphens between its words.
-
-{phrases}
-
-A quotation from a source, in double quotation marks, keeps the phrase as the source wrote it."""
-
-_FORBIDDEN_PHRASE_VIOLATION = """\
-The draft contains the forbidden phrase "{phrase}" {count} time(s), in these lines:
-{lines}
-Reword each of these lines so that the phrase is gone, and change nothing else in them. {kept}"""
 
 _EMOJI_INSTRUCTION = """\
 ## No emojis
