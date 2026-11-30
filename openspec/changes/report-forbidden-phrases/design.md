@@ -52,10 +52,19 @@ one sentence and its context, so a small model with no reasoning is enough.
 ### The model's claims are checked against the sources
 
 The model lists the source names and the quotations it keeps a phrase in. Code accepts a source
-name only when the sources write it word for word, in the same case, and a quotation only when it
-also stands in quotation marks in the part. A claim that cannot be checked is not accepted. The
-model therefore cannot keep a made-up quotation, or a sentence the writer copied from a
-publication without quotation marks, which the guard does not accept.
+name only when the sources write it word for word, in the same case, in at most 12 words, and a
+quotation only when it also stands in quotation marks in the part. A claim that cannot be checked
+is not accepted. The model therefore cannot keep a made-up name or quotation, or a copied sentence
+of more than 12 words without quotation marks.
+
+Code cannot tell a name inside a source's running text from other running text. It accepts both,
+so a copied fragment of up to 12 words stays when the model gives it as a source name. The
+stricter rule, a name only when a source gives it as a whole value, would reword a real name that
+the sources mention only in running text into a name no source states (constitution principle 2,
+"Nothing made up").
+
+A rewording must also keep what code can compare: each number and citation marker in its order,
+each link address, each table bar, and each source name the part writes.
 
 ### What the model is shown about the sources
 
@@ -67,7 +76,8 @@ Longer values are sentences, and listing them as names would invite the model to
 When the model keeps a source name that the part writes in another case, code writes it as the
 sources do. A model asked to "keep" a lowercase series name tends to keep the part unchanged, and
 asked again, to replace the phrase in the name. Code can make the fix exactly, because the name was
-already checked against the sources.
+already checked against the sources. It changes only the case of the name's letters, so emphasis
+inside the name stays, and it keeps a capital letter that opens the part.
 
 ### The phrases live in the client rule
 
@@ -79,7 +89,10 @@ separate channel-level list would be a second place to keep in step with the rul
 
 - [A source name that no tool result writes as a whole value, such as a name inside running text]
   → The model still sees the excerpts. When it keeps the name, code accepts it as long as the
-  sources write it word for word.
+  sources write it word for word, in at most 12 words.
+- [The model gives a copied fragment of source text as a source name] → A fragment of up to 12
+  words stays, without quotation marks. The prompt defines a source name, and task 2.2 measures
+  that the model does not keep copied source text.
 - [The guard's model is not deployed on an environment] → Every guard call fails, the text is
   delivered as written, and each failure logs a WARNING with the exception kind.
 - [A delivered rewording no review has seen] → The rewording changes one sentence, under the

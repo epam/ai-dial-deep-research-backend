@@ -78,6 +78,17 @@ phrase's last word SHALL NOT match. A match that crosses from one part into the 
 - **WHEN** a heading ends with "jobless" and the paragraph after it starts with "Rate"
 - **THEN** it SHALL NOT be a use
 
+### Requirement: A link address holds no use
+
+A match inside a link address SHALL NOT be a use. A link address is the parentheses of a Markdown
+link, with the title they hold, or a bare web address.
+
+#### Scenario: A link address
+
+- **WHEN** a channel forbids "jobless rate" and a text links to
+  `https://example.org/jobless-rate/2024`
+- **THEN** it SHALL NOT be a use
+
 ### Requirement: Only the parts that use a phrase reach the model
 
 A text SHALL be split into parts: each heading, each table cell, and each sentence of a paragraph,
@@ -181,14 +192,34 @@ hold a phrase, an action (`keep` or `reword`), and for `reword` the whole part r
 ### Requirement: A source name the guard accepts
 
 A source name SHALL count when it holds a known source name, or when it holds more words than the
-phrase and a source writes it word for word, in the same case. When the part writes a source name
-that counts in another case, the app SHALL write it as the source does.
+phrase, at most 12 words, and a source writes it word for word, in the same case. When the part
+writes a source name that counts in another case, the app SHALL change the case of the name's
+letters to the source's. It SHALL keep the Markdown marks and the separators inside the name, and
+a capital letter that opens the part.
 
 #### Scenario: A series name a tool result writes
 
 - **WHEN** a part says "The youth jobless rate, total series rose", a tool result names the series
   "Youth jobless rate, total", and the model gives that name
 - **THEN** the delivered part SHALL say "The Youth jobless rate, total series rose"
+
+#### Scenario: Emphasis inside a name
+
+- **WHEN** a part says "The **youth jobless rate**, total series rose", and the model gives the
+  name "Youth jobless rate, total" that a tool result writes
+- **THEN** the delivered part SHALL say "The **Youth jobless rate**, total series rose"
+
+#### Scenario: A name that opens a sentence
+
+- **WHEN** a tool result names a series "youth jobless rate, total", a part starts with "Youth
+  jobless rate, total rose", and the model gives the name
+- **THEN** the part SHALL keep its capital letter, and the name SHALL count
+
+#### Scenario: A claimed name of more than 12 words
+
+- **WHEN** the model gives, as a source name, a 16-word sentence that a tool result holds word for
+  word
+- **THEN** the name SHALL NOT count
 
 ### Requirement: A quotation the guard accepts
 
@@ -217,13 +248,31 @@ marks quotes nothing.
 ### Requirement: An answer the guard accepts
 
 After an answer, every use of a phrase in the part SHALL stand inside a known source name, a
-source name that counts, or a quotation that counts. A rewording SHALL keep every number, every
-citation marker in its order, every table bar, and the part's lines: it adds no line break and no
-blank line.
+source name that counts, or a quotation that counts. A rewording SHALL keep every number in its
+order, every citation marker in its order, every link address, every table bar, and the part's
+lines: it adds no line break and no blank line. It SHALL also keep each known source name and each
+source name that counts, as many times as the part writes it in the name's own case.
 
 #### Scenario: A rewording that drops a citation marker
 
 - **WHEN** a rewording drops "[doc 3, page 2]"
+- **THEN** the guard SHALL NOT accept it
+
+#### Scenario: A rewording that moves a number
+
+- **WHEN** a rewording turns "rose 5% in 2024" into "rose 2024% in 5"
+- **THEN** the guard SHALL NOT accept it
+
+#### Scenario: A rewording that changes a link address
+
+- **WHEN** a part uses the phrase in its prose and links to an address that holds the phrase, and
+  a rewording changes the address
+- **THEN** the guard SHALL NOT accept it
+
+#### Scenario: A rewording that changes a known source name
+
+- **WHEN** a part writes the allowed name "Jobless rate index" and uses the phrase outside it, and a
+  rewording writes "Unemployment rate index"
 - **THEN** the guard SHALL NOT accept it
 
 ### Requirement: A failed answer is asked about once more

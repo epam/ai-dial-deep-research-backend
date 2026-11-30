@@ -18,16 +18,17 @@ source writes it.
   record. The guard does not run inside the report loop, and a draft under review is judged by the
   reviews alone. The research record keeps each draft as the writer wrote it.
 - **Code finds each use; a small model rewords only the sentence around it.** A use is found in any
-  case, across spaces, line breaks, hyphens, dashes and Markdown emphasis. A use inside a known
-  source name, in its own case, keeps the phrase without a call. The known names are the rules'
-  allowed names, the catalogue's dataset names and the titles of the documents a report cites. Each
-  other sentence, heading or table cell goes to the model, with its location, what it cites, the
-  names the sources give that it uses, and excerpts of the sources that use the phrase.
-- **Code checks every answer.** A kept source name must be written in the sources word for word. A
-  kept quotation must also stand in quotation marks. A rewording keeps every number, citation marker
-  and table bar. When the part writes a source name in another case, the app writes it as the
-  sources do. A failed answer is asked about once more, then the part stays as written and a WARNING
-  is logged.
+  case, across spaces, line breaks, hyphens, dashes and Markdown emphasis. A match inside a link
+  address is not a use. A use inside a known source name, in its own case, keeps the phrase without
+  a call. The known names are the rules' allowed names, the catalogue's dataset names and the
+  titles of the documents a report cites. Each other sentence, heading or table cell goes to the
+  model, with its location, what it cites, the names the sources give that it uses, and excerpts of
+  the sources that use the phrase.
+- **Code checks every answer.** A kept source name must be written in the sources word for word,
+  in at most 12 words. A kept quotation must also stand in quotation marks. A rewording keeps every
+  number, citation marker, link address, table bar and source name. When the part writes a source
+  name in another case, the app changes the case of its letters to the sources'. A failed answer is
+  asked about once more, then the part stays as written and a WARNING is logged.
 - **The preparation agent's own messages stay prompt-only.** They are streamed as they are written,
   so the app cannot check them before the user reads them. The plan block that the agent presents
   verbatim comes from `update_plan`, so it is checked.

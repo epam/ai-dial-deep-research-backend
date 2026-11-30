@@ -310,7 +310,7 @@ async def test_a_rewording_that_changes_a_number_is_asked_again(
         "The unemployment rate rose to 4.2%."
     )
     assert model.calls == 2
-    assert "changes, adds or drops a number" in model.messages[1][1][1]
+    assert "changes, adds, drops or moves a number" in model.messages[1][1][1]
 
 
 async def test_a_rewording_that_drops_a_marker_twice_leaves_the_part_as_written(
@@ -463,6 +463,122 @@ async def test_a_rewording_may_keep_a_source_name_and_reword_the_rest(
     )
 
     assert delivered == "The unemployment rate and the Youth jobless rate, total series rose."
+
+
+async def test_a_rewording_that_moves_a_number_is_not_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard, _ = _guard(
+        monkeypatch,
+        lambda part, message: ("reword", [], [], "The unemployment rate rose 2024% in 5."),
+    )
+    text = "The jobless rate rose 5% in 2024."
+
+    outcome = await guard.check([text], sources=GuardSources())
+
+    assert outcome.texts == [text]
+    assert outcome.unresolved == 1
+
+
+async def test_a_claimed_name_longer_than_a_name_is_not_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sentence = (
+        "in March the jobless rate rose again across most of the regions that the survey covers"
+    )
+    guard, _ = _guard(monkeypatch, lambda part, message: ("keep", [sentence], [], None))
+    sources = GuardSources(texts=[SourceText(origin="a tool result", text=f"Overall, {sentence}.")])
+
+    outcome = await guard.check([f"Overall, {sentence}."], sources=sources)
+
+    assert outcome.unresolved == 1
+
+
+async def test_a_rewording_that_changes_a_known_source_name_is_not_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answers = iter(
+        [
+            (
+                "reword",
+                [],
+                [],
+                "The Unemployment rate index shows that the unemployment rate rose.",
+            ),
+            ("reword", [], [], "The Jobless rate index shows that the unemployment rate rose."),
+        ]
+    )
+    guard, model = _guard(monkeypatch, lambda part, message: next(answers))
+
+    delivered = await _check(guard, "The Jobless rate index shows that the jobless rate rose.")
+
+    assert delivered == "The Jobless rate index shows that the unemployment rate rose."
+    assert "changes a source name" in model.messages[1][1][1]
+
+
+async def test_the_sources_spelling_keeps_the_emphasis_inside_the_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard, _ = _guard(
+        monkeypatch, lambda part, message: ("keep", ["Youth jobless rate, total"], [], None)
+    )
+    sources = GuardSources(
+        texts=[SourceText(origin="a tool result", text='{"series": "Youth jobless rate, total"}')]
+    )
+
+    delivered = await _check(guard, "The **youth jobless rate**, total series rose.", sources)
+
+    assert delivered == "The **Youth jobless rate**, total series rose."
+
+
+async def test_a_source_name_that_opens_a_sentence_keeps_the_capital_letter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard, _ = _guard(
+        monkeypatch, lambda part, message: ("keep", ["youth jobless rate, total"], [], None)
+    )
+    sources = GuardSources(
+        texts=[SourceText(origin="a tool result", text='{"series": "youth jobless rate, total"}')]
+    )
+    text = "Youth Jobless rate, total rose, and so did the Youth jobless rate, total for men."
+
+    outcome = await guard.check([text], sources=sources)
+
+    assert outcome.texts == [
+        "Youth jobless rate, total rose, and so did the youth jobless rate, total for men."
+    ]
+    assert outcome.unresolved == 0
+
+
+async def test_a_phrase_in_a_link_address_is_not_a_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    guard, model = _guard(monkeypatch)
+    text = (
+        "See [the page](https://example.org/jobless-rate/2024) and"
+        " https://example.org/jobless-rate for more."
+    )
+
+    assert await _check(guard, text) == text
+    assert model.calls == 0
+
+
+async def test_a_rewording_that_changes_a_link_address_is_not_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard, _ = _guard(
+        monkeypatch,
+        lambda part, message: (
+            "reword",
+            [],
+            [],
+            part.replace("jobless", "unemployment").replace("Jobless", "Unemployment"),
+        ),
+    )
+    text = "The jobless rate is on [the page](https://example.org/jobless-rate/2024)."
+
+    outcome = await guard.check([text], sources=GuardSources())
+
+    assert outcome.texts == [text]
+    assert outcome.unresolved == 1
 
 
 async def test_a_failed_call_leaves_the_text_and_the_next_check_asks_again(

@@ -5,17 +5,19 @@ and code checks each answer. The rest of the text never reaches the model.
 
 1. Find. Each phrase is found as whole words, in any case, with white space, hyphens or dashes
    between its words, also where Markdown emphasis splits it (`**jobless** rate`). A use inside a
-   known source name, written in the name's own case, keeps the phrase and costs no call.
+   known source name, written in the name's own case, keeps the phrase and costs no call. A use
+   inside a link address is not a use.
 2. Split. The part around each other use is a heading, a table cell, or a sentence of a paragraph,
    a list item or a quotation block. A code block holds no part.
 3. Fix. One call per batch of parts. Each part goes with its context: where it stands, what it
    cites, and excerpts of the sources that use the phrase. The model keeps the part or rewords it,
    and lists the source names and the quotations it kept the phrase in.
 4. Verify. A source name counts when it holds a known source name, or when it holds more words
-   than the phrase and the sources write it word for word, in the same case. A quotation counts
-   when it also stands inside quotation marks in the part. Every other use must be gone, and every
-   number, citation marker and table bar must stay. A part that fails is asked once more with the
-   failure, then left as written and counted as unresolved.
+   than the phrase, at most as many as a name has, and the sources write it word for word, in the
+   same case. A quotation counts when it also stands inside quotation marks in the part. Every
+   other use must be gone, and every number, citation marker, link address, table bar and source
+   name must stay. A part that fails is asked once more with the failure, then left as written and
+   counted as unresolved.
 5. Patch. Each settled part goes back at its place.
 
 Nothing here raises for a failed call: a part the call could not settle stays as written.
@@ -27,7 +29,6 @@ import asyncio
 import logging
 import re
 import time
-from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -37,6 +38,7 @@ from pydantic import BaseModel, Field
 
 from dial_deep_research.app.research.citations import find_citation_markers
 from dial_deep_research.app_properties import (
+    PHRASE_WORD_SEPARATORS,
     QualityRule,
     phrase_pattern,
     phrase_words,
@@ -309,7 +311,8 @@ class PhraseGuard:
         return sorted(spans)
 
     def _uncovered_uses(self, text: str, *, covers: Sequence[str]) -> list[tuple[int, int]]:
-        """The uses in `text` that stand inside no occurrence of `covers`, matched in their case."""
+        """The uses in `text` that stand inside no occurrence of `covers`, matched in their case,
+        and inside no link address."""
         view, positions = _markup_free_view(text)
         covered = [
             (positions[match.start()], positions[match.end() - 1] + 1)
@@ -317,6 +320,10 @@ class PhraseGuard:
             if phrase_words(cover)
             for match in phrase_pattern(cover, ignore_case=False).finditer(view)
         ]
+        covered.extend(
+            (positions[match.start()], positions[match.end() - 1] + 1)
+            for match in _LINK_ADDRESS.finditer(view)
+        )
         return [
             (start, end)
             for start, end in self._uses(text)
@@ -468,16 +475,26 @@ class PhraseGuard:
             holder = decision.text.strip()
             if problem := _changed_structure(part.text, holder):
                 return None, problem
+        # Without marks, each name is spelled as the check against the sources read it.
         source_names = [
             name
-            for name in map(_unquoted, decision.source_names)
+            for name in (_strip_markup(_unquoted(claim)) for claim in decision.source_names)
             if self._is_source_name(name, names=names, source_views=source_views)
         ]
+        if decision.action == "reword" and _drops_a_name(
+            part.text, holder, names=[*names, *source_names]
+        ):
+            return None, (
+                "The reworded part changes a source name. Keep each source name as the sources"
+                " write it."
+            )
         # A source name the part writes in another case is written as the sources write it.
         holder = _write_names_as_given(holder, names=source_names)
         covers = [
             *names,
             *source_names,
+            # A name that opens the part keeps the part's capital letter.
+            *_names_that_open(holder, names=source_names),
             *(
                 quotation
                 for quotation in map(_unquoted, decision.quotations)
@@ -505,17 +522,18 @@ class PhraseGuard:
 
         It must hold a phrase. A name that holds a known source name counts as it is. Any other
         name must hold more words than the phrase alone, since the phrase alone names nothing, and
-        the sources must write it word for word, in the same case.
+        at most `_MAX_NAME_WORDS`, since more words make a sentence. The sources must write it
+        word for word, in the same case.
         """
         name = _strip_markup(name)
         if not phrase_words(name) or not self._uses(name):
             return False
         if any(phrase_pattern(known, ignore_case=False).search(name) for known in names):
             return True
+        if len(phrase_words(name)) > _MAX_NAME_WORDS or not self._holds_more_than_a_phrase(name):
+            return False
         pattern = phrase_pattern(name, ignore_case=False)
-        return self._holds_more_than_a_phrase(name) and any(
-            pattern.search(view) for view in source_views
-        )
+        return any(pattern.search(view) for view in source_views)
 
     def _is_quotation(self, quotation: str, *, holder: str, source_views: Sequence[str]) -> bool:
         """Whether `quotation` keeps the phrases it holds in `holder`: it stands inside quotation
@@ -882,6 +900,8 @@ _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 # A quotation on one line, in straight, curly or angle double quotation marks; group 1 is its text.
 _QUOTED = re.compile(r'["\u201c\u00ab]([^"\u201c\u201d\u00ab\u00bb\n]+)["\u201d\u00bb]')
 _QUOTE_MARKS = " \"'“”‘’«»"
+# The address of a Markdown link with its title, in its parentheses, or a bare web address.
+_LINK_ADDRESS = re.compile(r"(?<=\])\([^)\n]*\)|https?://[^\s)>\]]+")
 
 
 def _unquoted(use: str) -> str:
@@ -890,8 +910,13 @@ def _unquoted(use: str) -> str:
 
 def _changed_structure(original: str, reworded: str) -> str | None:
     """What a rewording changed that it must keep, or `None` when it kept all of it."""
-    if Counter(_NUMBER.findall(original)) != Counter(_NUMBER.findall(reworded)):
-        return "The reworded part changes, adds or drops a number. Keep each number as it is."
+    if _NUMBER.findall(original) != _NUMBER.findall(reworded):
+        return (
+            "The reworded part changes, adds, drops or moves a number. Keep each number as it"
+            " is, in order."
+        )
+    if _LINK_ADDRESS.findall(original) != _LINK_ADDRESS.findall(reworded):
+        return "The reworded part changes a link address. Keep each link address as it is."
     markers = [marker.text for marker in find_citation_markers(original, glossary=True)]
     if markers != [marker.text for marker in find_citation_markers(reworded, glossary=True)]:
         return "The reworded part changes a citation marker. Keep each marker as it is, in order."
@@ -902,19 +927,49 @@ def _changed_structure(original: str, reworded: str) -> str | None:
     return None
 
 
-def _write_names_as_given(text: str, *, names: Sequence[str]) -> str:
-    """`text` with each of `names` that it writes in another case written as `names` gives it."""
+def _drops_a_name(original: str, reworded: str, *, names: Sequence[str]) -> bool:
+    """Whether `reworded` writes one of `names`, in its case, fewer times than `original` does."""
+    before, after = _strip_markup(original), _strip_markup(reworded)
     for name in names:
-        view, positions = _markup_free_view(text)
-        matches = [
-            match
-            for match in phrase_pattern(name, ignore_case=True).finditer(view)
-            if phrase_words(match.group(0)) != phrase_words(name)
-        ]
-        for match in reversed(matches):
-            start, end = positions[match.start()], positions[match.end() - 1] + 1
-            text = text[:start] + name + text[end:]
-    return text
+        if not phrase_words(name):
+            continue
+        pattern = phrase_pattern(name, ignore_case=False)
+        if len(pattern.findall(after)) < len(pattern.findall(before)):
+            return True
+    return False
+
+
+def _names_that_open(text: str, *, names: Sequence[str]) -> list[str]:
+    """Each of `names` that opens `text` with a capital first letter, as `text` writes it."""
+    view = _strip_markup(text)
+    capitalized = [name[:1].upper() + name[1:] for name in names if name[:1].islower()]
+    return [name for name in capitalized if phrase_pattern(name, ignore_case=False).match(view)]
+
+
+def _write_names_as_given(text: str, *, names: Sequence[str]) -> str:
+    """`text` with each of `names` that it writes in another case written as `names` gives it.
+
+    Only the case of letters changes: the marks and the separators inside the name stay. A
+    capital letter that opens the text stays too, since it opens a sentence, a heading or a cell.
+    """
+    view, positions = _markup_free_view(text)
+    characters = list(text)
+    for name in names:
+        words = phrase_words(name)
+        if not words:
+            continue
+        body = PHRASE_WORD_SEPARATORS.join(f"({re.escape(word)})" for word in words)
+        for match in re.finditer(rf"(?<!\w){body}(?!\w)", view, re.IGNORECASE):
+            for number, word in enumerate(words, start=1):
+                # A letter whose other case is longer cannot be changed in place.
+                if len(match.group(number)) != len(word):
+                    continue
+                for offset, character in enumerate(word):
+                    index = match.start(number) + offset
+                    if index == 0 and view[0].isupper():
+                        continue
+                    characters[positions[index]] = character
+    return "".join(characters)
 
 
 def _patch(
