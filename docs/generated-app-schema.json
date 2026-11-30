@@ -95,6 +95,40 @@
         "dial:propertyOrder": 4
       }
     },
+    "forbidden_phrases": {
+      "description": "Phrases this channel's reports must not contain. The application checks every reviewed draft for them itself, without asking a model, and tells the report writer the list. What to write in place of a phrase is said in a client rule. Phrases must be unique.",
+      "items": {
+        "additionalProperties": false,
+        "description": "A phrase the report must not contain, and the names it may still stand in.",
+        "properties": {
+          "phrase": {
+            "description": "The phrase the report must not contain. The application looks for it in every reviewed draft, ignoring case and treating spaces, line breaks and hyphens between its words alike, and asks for a revision when it finds it. A quotation in double quotation marks may keep the phrase.",
+            "minLength": 1,
+            "title": "Phrase",
+            "type": "string"
+          },
+          "allowed_names": {
+            "description": "Names that contain the phrase and stay in the report as written, such as the name of a dataset, a data series or a publication. Each name must contain the phrase.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "phrase"
+        ],
+        "title": "ForbiddenPhrase",
+        "type": "object"
+      },
+      "title": "Forbidden Phrases",
+      "type": "array",
+      "dial:meta": {
+        "dial:propertyKind": "server",
+        "dial:propertyOrder": 5
+      }
+    },
     "max_report_versions": {
       "default": 3,
       "description": "How many report versions may be written in one turn. Version 1 is the first draft; each later version is a rewrite the review demanded, costing one report call plus one report review. The last permitted version is delivered without another review — its verdict could not be acted on. 1 means the first draft is delivered unreviewed, with no review at all.",
@@ -103,7 +137,7 @@
       "type": "integer",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 5
+        "dial:propertyOrder": 6
       }
     },
     "references_section_name": {
@@ -114,7 +148,7 @@
       "type": "string",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 6
+        "dial:propertyOrder": 7
       }
     },
     "references_section_empty_text": {
@@ -125,7 +159,7 @@
       "type": "string",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 7
+        "dial:propertyOrder": 8
       }
     },
     "max_pill_title_chars": {
@@ -143,7 +177,7 @@
       "title": "Max Pill Title Chars",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 8
+        "dial:propertyOrder": 9
       }
     },
     "data_query_card_filter_max_line_chars": {
@@ -154,7 +188,7 @@
       "type": "integer",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 9
+        "dial:propertyOrder": 10
       }
     },
     "mcp_servers": {
@@ -506,7 +540,7 @@
       "type": "array",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 10
+        "dial:propertyOrder": 11
       }
     },
     "prompts": {
@@ -640,7 +674,7 @@
       "type": "object",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 11
+        "dial:propertyOrder": 12
       }
     }
   },

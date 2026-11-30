@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Sequence
 from itertools import count
 from typing import Any, cast
 
@@ -55,6 +56,7 @@ from dial_deep_research.app.research.state import ReportReviewRound
 from dial_deep_research.app_properties import (
     DEFAULT_REPORT_STRUCTURE,
     DocumentMetadataSource,
+    ForbiddenPhrase,
     ReportSection,
 )
 from dial_deep_research.utils.content import count_image_blocks, count_words
@@ -397,6 +399,7 @@ def _review_node(
     sections: list[ReportSection] | None = None,
     max_words: int = 2750,
     lookups: CitationLookups | None = None,
+    forbidden_phrases: Sequence[ForbiddenPhrase] = (),
 ) -> tuple[Any, list[ReportReviewOutcome]]:
     monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: llm)
     stages: list[ReportReviewOutcome] = []
@@ -413,8 +416,31 @@ def _review_node(
         glossary_fetch_listed_terms=False,
         emit_result_stage=stages.append,
         emit_activity=lambda _title: None,
+        forbidden_phrases=forbidden_phrases,
     )
     return node, stages
+
+
+async def test_a_forbidden_phrase_sends_an_approved_draft_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = _FakeReviewLLM(_parsed(ReportReview(report_violations=[])))
+    node, stages = _review_node(
+        llm,
+        monkeypatch,
+        sections=_ONE_SECTION,
+        forbidden_phrases=[ForbiddenPhrase(phrase="jobless rate")],
+    )
+
+    state = _state(reports=[_conforming_draft("the jobless rate rose")])
+    result = await node(state)
+
+    [review_round] = result["report_reviews"]
+    [violation] = review_round.rule_violations
+    assert 'the forbidden phrase "jobless rate" 1 time(s)' in violation
+    assert _instruction_after(state, result) == f"1. {violation}"
+    [outcome] = stages
+    assert outcome.violations == [violation]
 
 
 async def test_an_approved_draft_within_the_ceiling_is_delivered(

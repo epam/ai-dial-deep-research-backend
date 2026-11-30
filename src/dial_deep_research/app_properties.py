@@ -11,6 +11,7 @@ artifact of the same schema, kept in sync by `scripts/dump_app_schema.py`.
 from __future__ import annotations
 
 import json
+import re
 from copy import deepcopy
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -792,6 +793,57 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
 ]
 
 
+# What may stand between the words of a forbidden phrase: spaces, line breaks and hyphens.
+PHRASE_WORD_SEPARATORS = r"[\s\-\u2010\u2011]+"
+
+
+def phrase_words(text: str) -> list[str]:
+    """The words of a phrase or a name, split where spaces, line breaks or hyphens stand."""
+    return [word for word in re.split(PHRASE_WORD_SEPARATORS, text.strip()) if word]
+
+
+class ForbiddenPhrase(BaseModel):
+    """A phrase the report must not contain, and the names it may still stand in."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    phrase: str = Field(
+        min_length=1,
+        description="The phrase the report must not contain. The application looks for it in every"
+        " reviewed draft, ignoring case and treating spaces, line breaks and hyphens between its"
+        " words alike, and asks for a revision when it finds it. A quotation in double quotation"
+        " marks may keep the phrase.",
+    )
+    allowed_names: list[str] = Field(
+        default_factory=list,
+        description="Names that contain the phrase and stay in the report as written, such as the"
+        " name of a dataset, a data series or a publication. Each name must contain the phrase.",
+    )
+
+    @field_validator("phrase")
+    @classmethod
+    def _validate_phrase_has_a_word(cls, value: str) -> str:
+        if not phrase_words(value):
+            raise ValueError("must contain at least one word")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_names_contain_the_phrase(self) -> ForbiddenPhrase:
+        # A name without the phrase exempts nothing, so it is a mistake in the configuration.
+        words = [word.casefold() for word in phrase_words(self.phrase)]
+        for name in self.allowed_names:
+            name_words = [word.casefold() for word in phrase_words(name)]
+            found = any(
+                name_words[start : start + len(words)] == words
+                for start in range(len(name_words) - len(words) + 1)
+            )
+            if not found:
+                raise ValueError(
+                    f"allowed name {name!r} does not contain the phrase {self.phrase!r}"
+                )
+        return self
+
+
 class RuleStep(StrEnum):
     """The steps a quality rule can instruct: the five research steps and the preparation agent,
     which only client rules instruct. Each value is the rule's field for it."""
@@ -993,6 +1045,13 @@ class ApplicationProperties(BaseModel):
         " and revising it, never by cutting text off: a report over the ceiling is rewritten to fit"
         " while the version budget allows, and always ends at a complete sentence.",
     )
+    forbidden_phrases: list[ForbiddenPhrase] = Field(
+        default_factory=list,
+        description="Phrases this channel's reports must not contain. The application checks every"
+        " reviewed draft for them itself, without asking a model, and tells the report writer the"
+        " list. What to write in place of a phrase is said in a client rule. Phrases must be"
+        " unique.",
+    )
     max_report_versions: int = Field(
         default=3,
         ge=1,
@@ -1082,6 +1141,18 @@ class ApplicationProperties(BaseModel):
                 "at most one MCP server of each type may be configured;"
                 f" more than one was given for: {repeated}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_unique_forbidden_phrases(self) -> ApplicationProperties:
+        # Two entries for one phrase could give it different allowed names.
+        keys = [
+            " ".join(word.casefold() for word in phrase_words(entry.phrase))
+            for entry in self.forbidden_phrases
+        ]
+        duplicates = sorted({key for key in keys if keys.count(key) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate forbidden phrase(s): {duplicates}")
         return self
 
     @model_validator(mode="after")

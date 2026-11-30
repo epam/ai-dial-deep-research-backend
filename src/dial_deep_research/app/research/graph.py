@@ -17,7 +17,13 @@ from typing import Any
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
 
-from dial_deep_research.app_properties import GlossaryTools, QualityRule, ReportSection, SourceKind
+from dial_deep_research.app_properties import (
+    ForbiddenPhrase,
+    GlossaryTools,
+    QualityRule,
+    ReportSection,
+    SourceKind,
+)
 
 from .citation_lookups import CitationLookups
 from .nodes import (
@@ -79,6 +85,7 @@ def build_research_graph(
     emit_report_budget_exhausted: ReportBudgetExhaustedEmitter,
     emit_activity: ActivityEmitter,
     entry: ResumePoint = ResumePoint.RESEARCH,
+    forbidden_phrases: Sequence[ForbiddenPhrase] = (),
 ) -> Any:
     """Compile the research graph over the loaded tools and this turn's configuration.
 
@@ -149,6 +156,7 @@ def build_research_graph(
             emit_activity=emit_activity,
             client_rules=client_rules,
             source_kinds=source_kinds,
+            forbidden_phrases=forbidden_phrases,
         ),
     )
     builder.add_node(
@@ -166,6 +174,7 @@ def build_research_graph(
             emit_activity=emit_activity,
             client_rules=client_rules,
             source_kinds=source_kinds,
+            forbidden_phrases=forbidden_phrases,
         ),
     )
 
