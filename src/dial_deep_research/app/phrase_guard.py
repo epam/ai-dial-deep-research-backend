@@ -1,4 +1,4 @@
-"""Keeping a client rule's forbidden phrases out of the text Deep Research shows its user.
+"""Keeping a client rule's forbidden phrases out of the report Deep Research delivers.
 
 Code finds every use of a phrase, a small model rewords only the parts of the text that use one,
 and code checks each answer. The rest of the text never reaches the model.
@@ -11,13 +11,12 @@ and code checks each answer. The rest of the text never reaches the model.
    a list item or a quotation block. A code block holds no part.
 3. Fix. One call per batch of parts. Each part goes with its context: where it stands, what it
    cites, and excerpts of the sources that use the phrase. The model keeps the part or rewords it,
-   and lists the source names and the quotations it kept the phrase in.
+   and lists the source names it kept the phrase in.
 4. Verify. A source name counts when it holds a known source name, or when it holds more words
    than the phrase, at most as many as a name has, and the sources write it word for word, in the
-   same case. A quotation counts when it also stands inside quotation marks in the part. Every
-   other use must be gone, and every number, citation marker, link address, table bar and source
-   name must stay. A part that fails is asked once more with the failure, then left as written and
-   counted as unresolved.
+   same case. Every other use must be gone, also inside a quotation, and every number, citation
+   marker, link address, table bar and source name must stay. A part that fails is asked once more
+   with the failure, then left as written and counted as unresolved.
 5. Patch. Each settled part goes back at its place.
 
 Nothing here raises for a failed call: a part the call could not settle stays as written.
@@ -31,7 +30,6 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -70,13 +68,6 @@ _EXCERPTS_PER_SOURCE = 20
 _EXCERPTS_IN_ALL = 300
 
 
-class GuardTarget(StrEnum):
-    """The text a guard checks. The value names it in the model's prompt and in log records."""
-
-    REPORT = "report"
-    QUERY_AND_PLAN = "query and plan"
-
-
 # How the model is told where the data-sources string came from.
 DATA_SOURCES_ORIGIN = "the description of the data sources"
 
@@ -91,7 +82,7 @@ class SourceText:
 
 @dataclass(frozen=True)
 class GuardSources:
-    """What the sources say, which decides whether a use names a source or quotes one.
+    """What the sources say, which decides whether a use names a source.
 
     `names` are names of sources, such as dataset names and document titles; the ones that hold a
     phrase keep it without a call. `texts` are what the sources gave: a kept source use must stand
@@ -126,13 +117,9 @@ class PartDecision(BaseModel):
         description="Each source name in the part that holds a forbidden phrase, exactly as the"
         " sources write it. An empty list when the part has none."
     )
-    quotations: list[str] = Field(
-        description="Each quotation in the part that holds a forbidden phrase: the text inside the"
-        " quotation marks, without the marks. An empty list when the part has none."
-    )
     action: Literal["keep", "reword"] = Field(
-        description="keep: each forbidden phrase in the part is inside a source name or a"
-        " quotation. reword: otherwise."
+        description="keep: each forbidden phrase in the part is inside a source name. reword:"
+        " otherwise."
     )
     text: str | None = Field(
         default=None, description="The whole part, reworded. Only when the action is reword."
@@ -146,8 +133,8 @@ class PartsAnswer(BaseModel):
 
 
 _SYSTEM = """\
-You check the wording of parts of {target}. Each part uses a phrase that a client rule forbids.
-For each part, you keep the part or you reword it.
+You check the wording of parts of a research report. Each part uses a phrase that a client rule
+forbids. For each part, you keep the part or you reword it.
 
 <client_rules>
 {rules}
@@ -155,23 +142,20 @@ For each part, you keep the part or you reword it.
 
 Each rule above gives its forbidden phrases and says what to write instead.
 
-A forbidden phrase stays in two places:
-- In a source name: the name of a publication, a publication series, a dataset or a data series.
-- In a quotation: text in quotation marks that a source wrote word for word.
-Text that repeats the words of a source without quotation marks is not a quotation.
+A forbidden phrase stays in one place only: in a source name. A source name is the name of a
+publication, a publication series, a dataset or a data series.
+A forbidden phrase does not stay in a quotation. When a quotation holds a forbidden phrase, change
+the phrase and keep the quotation marks. Do this also when a source or the user wrote the phrase.
 
 Do these steps for each part:
 1. In "source_names", write each source name in the part that holds a forbidden phrase. Write
 each name exactly as the sources write it.
-2. In "quotations", write each quotation in the part that holds a forbidden phrase. Write the text
-inside the quotation marks, without the marks.
-3. When each forbidden phrase in the part is inside a source name or a quotation, write "keep" in
-"action".
-4. When a forbidden phrase in the part is outside each source name and each quotation, write
-"reword" in "action". Then write the whole part again in "text".
+2. When each forbidden phrase in the part is inside a source name, write "keep" in "action".
+3. When a forbidden phrase in the part is outside each source name, write "reword" in "action".
+Then write the whole part again in "text".
 
 When you reword a part:
-- Change each forbidden phrase outside a source name and a quotation, as its rule says.
+- Change each forbidden phrase outside a source name, as its rule says.
 - When the part writes a source name differently from the sources, write the name as the sources
 write it.
 - Keep each number, each citation marker in square brackets and each Markdown mark.
@@ -183,14 +167,9 @@ Each part comes with its context:
 - "cites" names the sources that the part cites.
 - "names_in_sources" gives names that the sources write and that the part uses, in any case.
 - "source_excerpts" gives text from the sources that holds a forbidden phrase.
-Use this context to decide if a phrase is in a source name or in a quotation.
+Use this context to decide if a phrase is in a source name.
 When the message has a "known_source_names" list, it names sources that hold a forbidden phrase.
 The list can be incomplete."""
-
-_TARGET_WORDS = {
-    GuardTarget.REPORT: "a research report",
-    GuardTarget.QUERY_AND_PLAN: "a research query and a research plan",
-}
 
 
 @dataclass(frozen=True)
@@ -221,29 +200,22 @@ class _Batch:
     """The results of asking about some parts."""
 
     settled: dict[str, _Settled] = field(default_factory=dict)
-    failed_calls: set[str] = field(default_factory=set)
-    """The parts that a failed call left as written."""
     usage: list[dict[str, Any]] = field(default_factory=list)
     calls: int = 0
     error: str | None = None
 
 
 class PhraseGuard:
-    """Checks texts for the forbidden phrases of `rules`, and rewords the parts that use one.
+    """Checks report texts for the forbidden phrases of `rules`, and rewords the parts that use
+    one. Parts with the same text are asked about once and get the same wording."""
 
-    One guard serves one target for one turn. It remembers each part it settled, so that the same
-    part, checked again in the same turn, gets the same wording and costs no call.
-    """
-
-    def __init__(self, *, rules: Sequence[QualityRule], target: GuardTarget) -> None:
+    def __init__(self, *, rules: Sequence[QualityRule]) -> None:
         self._rules = tuple(rule for rule in rules if rule.forbidden_phrases)
-        self._target = target
         self._patterns = [
             phrase_pattern(phrase, ignore_case=True)
             for rule in self._rules
             for phrase in rule.forbidden_phrases
         ]
-        self._settled: dict[str, _Settled] = {}
 
     @property
     def active(self) -> bool:
@@ -264,17 +236,8 @@ class PhraseGuard:
         if not unique:
             return GuardOutcome(texts=list(texts))
 
-        to_ask = [part for text, part in unique.items() if text not in self._settled]
-        batch = await self._settle(to_ask, sources=sources, names=names)
-        settled = {**self._settled, **batch.settled}
-        # A part a failed call left is not remembered, so the next check asks about it again.
-        self._settled.update(
-            {
-                text: result
-                for text, result in batch.settled.items()
-                if text not in batch.failed_calls
-            }
-        )
+        batch = await self._settle(list(unique.values()), sources=sources, names=names)
+        settled = batch.settled
 
         outcome = GuardOutcome(
             texts=[
@@ -383,14 +346,10 @@ class PhraseGuard:
                         raise answer
                     result.error = type(answer).__name__
                     logger.warning(
-                        "Phrase guard call failed: target=%s parts=%d error=%s",
-                        self._target.value,
-                        len(batch),
-                        result.error,
+                        "Phrase guard call failed: parts=%d error=%s", len(batch), result.error
                     )
                     for part in batch:
                         result.settled[part.text] = _Settled(status="unresolved", text=part.text)
-                        result.failed_calls.add(part.text)
                     continue
                 decisions, usage = answer
                 if usage:
@@ -451,10 +410,11 @@ class PhraseGuard:
     def _render_system(self) -> str:
         blocks = []
         for rule in self._rules:
-            instruction = _instruction(rule, target=self._target)
             phrases = ", ".join(f'"{phrase}"' for phrase in rule.forbidden_phrases)
-            blocks.append(f"### {rule.name}\n\nForbidden phrases: {phrases}\n\n{instruction}")
-        return _SYSTEM.format(target=_TARGET_WORDS[self._target], rules="\n\n".join(blocks))
+            blocks.append(
+                f"### {rule.name}\n\nForbidden phrases: {phrases}\n\n{_instruction(rule)}"
+            )
+        return _SYSTEM.format(rules="\n\n".join(blocks))
 
     def _verify(
         self,
@@ -495,21 +455,16 @@ class PhraseGuard:
             *source_names,
             # A name that opens the part keeps the part's capital letter.
             *_names_that_open(holder, names=source_names),
-            *(
-                quotation
-                for quotation in map(_unquoted, decision.quotations)
-                if self._is_quotation(quotation, holder=holder, source_views=source_views)
-            ),
         ]
         if self._uncovered_uses(holder, covers=covers):
             if decision.action == "keep":
                 return None, (
-                    "The part keeps a forbidden phrase outside a source name and outside a"
-                    " quotation that the sources hold word for word. Reword the part."
+                    "The part keeps a forbidden phrase outside a source name. A quotation does not"
+                    " keep a forbidden phrase. Reword the part."
                 )
             return None, (
-                "The reworded part still uses a forbidden phrase outside a source name and outside"
-                " a quotation that the sources hold word for word."
+                "The reworded part still uses a forbidden phrase outside a source name. A"
+                " quotation does not keep a forbidden phrase."
             )
         if holder == part.text:
             return _Settled(status="kept", text=part.text), None
@@ -535,19 +490,6 @@ class PhraseGuard:
         pattern = phrase_pattern(name, ignore_case=False)
         return any(pattern.search(view) for view in source_views)
 
-    def _is_quotation(self, quotation: str, *, holder: str, source_views: Sequence[str]) -> bool:
-        """Whether `quotation` keeps the phrases it holds in `holder`: it stands inside quotation
-        marks there, holds more words than the phrase alone, and the sources hold it word for
-        word, in the same case."""
-        quotation = _strip_markup(quotation)
-        if not self._holds_more_than_a_phrase(quotation):
-            return False
-        pattern = phrase_pattern(quotation, ignore_case=False)
-        quoted = [match.group(1) for match in _QUOTED.finditer(_strip_markup(holder))]
-        if not any(pattern.search(span) for span in quoted):
-            return False
-        return any(pattern.search(view) for view in source_views)
-
     def _holds_more_than_a_phrase(self, text: str) -> bool:
         """Whether `text` holds a phrase and at least one word more than the longest use in it."""
         if not phrase_words(text):
@@ -564,9 +506,8 @@ class PhraseGuard:
     ) -> None:
         tokens = _sum_usage(usage)
         logger.info(
-            "Phrase guard checked: target=%s parts=%d kept=%d reworded=%d unresolved=%d calls=%d"
+            "Phrase guard checked: parts=%d kept=%d reworded=%d unresolved=%d calls=%d"
             " duration=%.1fs tokens=%s",
-            self._target.value,
             outcome.parts,
             outcome.kept,
             outcome.reworded,
@@ -577,25 +518,19 @@ class PhraseGuard:
         )
         if outcome.unresolved:
             logger.warning(
-                "Phrase guard left forbidden phrases: target=%s unresolved=%d error=%s",
-                self._target.value,
+                "Phrase guard left forbidden phrases: unresolved=%d error=%s",
                 outcome.unresolved,
                 outcome.error,
             )
 
 
-def _instruction(rule: QualityRule, *, target: GuardTarget) -> str:
-    """The rule's part that says what to write instead, for the guarded text."""
-    if target is GuardTarget.QUERY_AND_PLAN:
-        preferred = (rule.preparation_agent, rule.report_writer)
-    else:
-        preferred = (rule.report_writer, rule.preparation_agent)
-    for instruction in preferred:
-        if instruction is not None:
-            return instruction
-    raise ValueError(
-        f"quality rule {rule.name!r} forbids phrases but says nothing to write instead"
-    )
+def _instruction(rule: QualityRule) -> str:
+    """The rule's writer part, which says what to write instead of a forbidden phrase."""
+    if rule.report_writer is None:
+        raise ValueError(
+            f"quality rule {rule.name!r} forbids phrases but says nothing to write instead"
+        )
+    return rule.report_writer
 
 
 # ---------------------------------------------------------------------------------------------
@@ -897,8 +832,6 @@ def _render_parts(
 # Checking and applying an answer.
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-# A quotation on one line, in straight, curly or angle double quotation marks; group 1 is its text.
-_QUOTED = re.compile(r'["\u201c\u00ab]([^"\u201c\u201d\u00ab\u00bb\n]+)["\u201d\u00bb]')
 _QUOTE_MARKS = " \"'“”‘’«»"
 # The address of a Markdown link with its title, in its parentheses, or a bare web address.
 _LINK_ADDRESS = re.compile(r"(?<=\])\([^)\n]*\)|https?://[^\s)>\]]+")

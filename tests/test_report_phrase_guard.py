@@ -1,31 +1,24 @@
-"""The phrase guard where the report and the preparation tools run it.
+"""The phrase guard where the report is delivered.
 
-The report's guard runs at delivery, on whichever draft the loop settled on, so the last permitted
-version and the draft kept after a failed revision are checked like an approved one. The drafts
-in the research record stay as the writer wrote them. The preparation tools record the query and
-the plan as the guard returns them.
+The guard runs at delivery, on whichever draft the loop settled on, so the last permitted version
+and the draft kept after a failed revision are checked like an approved one. The drafts in the
+research record stay as the writer wrote them.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from langchain_core.documents.base import Blob
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langchain_core.runnables import Runnable, RunnableLambda
 from langgraph.types import ValuesStreamPart
 
 from dial_deep_research.app import phrase_guard as guard_module
 from dial_deep_research.app.data_sources import DataSources
-from dial_deep_research.app.history import Clarification, CrossTurnPrepState
-from dial_deep_research.app.phrase_guard import GuardSources, GuardTarget, PhraseGuard
-from dial_deep_research.app.preparation import tools as tools_module
-from dial_deep_research.app.preparation.prompts import QueryReviewResponse
-from dial_deep_research.app.preparation.tools import PrepTools
+from dial_deep_research.app.phrase_guard import PhraseGuard
 from dial_deep_research.app.research.citation_lookups import CitationLookups
 from dial_deep_research.app.research.data_queries import DataQueryStore
 from dial_deep_research.app.research.runner import ResearchRunner
@@ -96,7 +89,7 @@ async def _deliver(
 
 def _guard(monkeypatch: pytest.MonkeyPatch, model: FakeGuardModel) -> PhraseGuard:
     monkeypatch.setattr(guard_module, "get_chat_model", lambda model_config: model)
-    return PhraseGuard(rules=[_RULE], target=GuardTarget.REPORT)
+    return PhraseGuard(rules=[_RULE])
 
 
 def _state(reports: list[str], **channels: Any) -> dict[str, Any]:
@@ -217,80 +210,7 @@ async def test_a_channel_without_a_forbidden_phrase_makes_no_guard_call(
     monkeypatch.setattr(guard_module, "get_chat_model", lambda model_config: model)
     rule = QualityRule(name="Wording", report_writer="Write it so.")
 
-    await _deliver(runner, guard=PhraseGuard(rules=[rule], target=GuardTarget.REPORT))
+    await _deliver(runner, guard=PhraseGuard(rules=[rule]))
 
     assert model.calls == 0
     assert choice.content.startswith(draft)
-
-
-# --- the preparation tools ------------------------------------------------------------------------
-
-
-class _FakeCheckLLM:
-    """Stands in for the clarity check, and records the query it was asked about."""
-
-    def __init__(self) -> None:
-        self.messages: list[Any] = []
-
-    def with_structured_output(
-        self, schema: type[Any], *, include_raw: bool = False
-    ) -> Runnable[Any, Any]:
-        async def call(messages: list[Any]) -> dict[str, Any]:
-            self.messages.append(messages)
-            parsed = QueryReviewResponse(assessment="Settled.", questions=[])
-            return {"parsed": parsed, "parsing_error": None, "raw": AIMessage(content="")}
-
-        return RunnableLambda(call)
-
-
-def _prep_tools(monkeypatch: pytest.MonkeyPatch, state: CrossTurnPrepState) -> PrepTools:
-    monkeypatch.setattr(guard_module, "get_chat_model", lambda model_config: FakeGuardModel(_FIX))
-    rule = QualityRule(
-        name="Unemployment wording",
-        preparation_agent='Write "unemployment rate" for "jobless rate".',
-        forbidden_phrases=["jobless rate"],
-    )
-    return PrepTools(
-        state,
-        today_date="2026-08-21",
-        data_sources="publications",
-        phrase_guard=PhraseGuard(rules=[rule], target=GuardTarget.QUERY_AND_PLAN),
-        guard_sources=GuardSources(),
-    )
-
-
-async def test_update_query_records_the_reworded_query_and_checks_it(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    check = _FakeCheckLLM()
-    monkeypatch.setattr(tools_module, "get_chat_model", lambda model_config: check)
-    state = CrossTurnPrepState()
-    update_query = _prep_tools(monkeypatch, state).build()[0]
-
-    await update_query.coroutine(
-        query="What was the jobless rate in 2024?",
-        runtime=SimpleNamespace(state={"messages": []}),
-    )
-
-    assert state.current_query == "What was the unemployment rate in 2024?"
-    [[_, (_, human)]] = check.messages
-    assert "What was the unemployment rate in 2024?" in human
-
-
-async def test_update_plan_records_and_returns_the_reworded_steps(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    state = CrossTurnPrepState(
-        current_query="What was the unemployment rate in 2024?",
-        clarification=Clarification(questions=[]),
-    )
-    update_plan = _prep_tools(monkeypatch, state).build()[1]
-
-    result = await update_plan.coroutine(
-        steps=["Retrieve the jobless rate for 2024.", "List the datasets."]
-    )
-
-    assert state.plan is not None
-    assert state.plan.steps == ["Retrieve the unemployment rate for 2024.", "List the datasets."]
-    assert "1. Retrieve the unemployment rate for 2024." in result
-    assert "jobless" not in result

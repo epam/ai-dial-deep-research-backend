@@ -11,7 +11,7 @@ from dial_deep_research.app.research.prompts import (
     render_client_rules,
     render_report_system_prompt,
 )
-from dial_deep_research.app_properties import RESEARCH_STEPS, QualityRule
+from dial_deep_research.app_properties import QualityRule, RuleStep
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 from tests.test_source_selection_prompts import _words
 
@@ -135,7 +135,7 @@ def test_no_client_rule_overrides_the_rule_that_nobody_calculates() -> None:
         ),
         QualityRule(name="Grounded changes", report_review_grounded="e"),
     ]
-    for step in RESEARCH_STEPS:
+    for step in RuleStep:
         block = _words(render_client_rules(rules, step=step))
         assert (
             "it has the highest priority of all the rules, and no rule below overrides it" in block

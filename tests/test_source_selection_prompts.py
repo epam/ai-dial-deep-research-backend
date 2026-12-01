@@ -27,7 +27,6 @@ from dial_deep_research.app.research.prompts import (
 from dial_deep_research.app.research.source_selection import SOURCE_SELECTION_RULES
 from dial_deep_research.app_properties import (
     DEFAULT_REPORT_STRUCTURE,
-    RESEARCH_STEPS,
     QualityRule,
     RuleStep,
     SourceKind,
@@ -84,7 +83,7 @@ def test_both_reviews_read_client_rules_as_checks(step: RuleStep) -> None:
     assert render_client_rules([rule], step).startswith("## Client-specific checks\n\n")
 
 
-@pytest.mark.parametrize("step", RESEARCH_STEPS)
+@pytest.mark.parametrize("step", list(RuleStep))
 def test_every_step_gets_the_terms_and_its_parts(step: RuleStep) -> None:
     block = render_source_selection(step, source_kinds=BOTH_SOURCE_KINDS)
     assert "### Terms" in block
@@ -141,7 +140,7 @@ def test_every_step_is_told_the_channels_kinds_of_source(
     source_kinds: set[SourceKind], statement: str
 ) -> None:
     assert render_source_kinds(source_kinds) == statement
-    for step in RESEARCH_STEPS:
+    for step in RuleStep:
         assert statement in render_source_selection(step, source_kinds=source_kinds)
 
 

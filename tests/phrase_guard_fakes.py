@@ -11,9 +11,8 @@ from langchain_core.runnables import Runnable, RunnableLambda
 
 from dial_deep_research.app.phrase_guard import PartDecision, PartsAnswer
 
-# What the fake answers for one part: the action, the source names, the quotations, and the
-# reworded text.
-Answer = tuple[str, list[str], list[str], str | None]
+# What the fake answers for one part: the action, the source names and the reworded text.
+Answer = tuple[str, list[str], str | None]
 Responder = Callable[[str, str], Answer]
 
 _PART = re.compile(r"<part number=\"(\d+)\">.*?<text>(.*?)</text>", re.DOTALL)
@@ -26,7 +25,7 @@ def reword(replacements: dict[str, str]) -> Responder:
         text = part
         for old, new in replacements.items():
             text = text.replace(old, new)
-        return ("keep", [], [], None) if text == part else ("reword", [], [], text)
+        return ("keep", [], None) if text == part else ("reword", [], text)
 
     return respond
 
@@ -62,12 +61,11 @@ class FakeGuardModel:
             human = messages[1][1]
             decisions = []
             for number, text in _PART.findall(human):
-                action, names, quotations, reworded = self._responder(text, human)
+                action, names, reworded = self._responder(text, human)
                 decisions.append(
                     PartDecision(
                         number=int(number),
                         source_names=names,
-                        quotations=quotations,
                         action=action,  # type: ignore[arg-type]
                         text=reworded,
                     )

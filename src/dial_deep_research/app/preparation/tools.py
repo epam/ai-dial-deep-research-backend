@@ -25,7 +25,6 @@ from dial_deep_research.app.history import (
     Plan,
     is_failed_turn_note,
 )
-from dial_deep_research.app.phrase_guard import GuardSources, PhraseGuard
 from dial_deep_research.utils.content import extract_text_from_content
 from dial_deep_research.utils.llm import (
     LLMModelConfig,
@@ -97,9 +96,7 @@ class PrepTools:
     """Builds the four control tools over the turn's shared `CrossTurnPrepState`.
 
     `state` is the live holder the tools mutate, and `reviews` collects each check's response;
-    the runner reads both back after the agent run to persist them. `phrase_guard`, when given,
-    checks the query and the plan for the client rules' forbidden phrases before they are
-    recorded, with `guard_sources` as what the sources say.
+    the runner reads both back after the agent run to persist them.
     """
 
     def __init__(
@@ -108,29 +105,11 @@ class PrepTools:
         today_date: str,
         data_sources: str,
         reviews: PrepReviews | None = None,
-        phrase_guard: PhraseGuard | None = None,
-        guard_sources: GuardSources | None = None,
     ) -> None:
         self.state = state
         self.reviews = reviews if reviews is not None else PrepReviews()
         self._today = today_date
         self._data_sources = data_sources
-        self._phrase_guard = phrase_guard
-        self._guard_sources = guard_sources or GuardSources()
-
-    async def _guarded(self, texts: list[str]) -> list[str]:
-        """`texts` with each use of a forbidden phrase kept or reworded; as given on a failure."""
-        guard = self._phrase_guard
-        if guard is None or not guard.active:
-            return texts
-        try:
-            outcome = await guard.check(texts, sources=self._guard_sources)
-        except Exception as error:
-            logger.warning(
-                "Phrase guard failed: target=query and plan error=%s", type(error).__name__
-            )
-            return texts
-        return outcome.texts
 
     def build(self) -> list[BaseTool]:
         tools = [
@@ -157,8 +136,6 @@ class PrepTools:
             Returns clarifying questions to ask, or confirms the query is clear.
             Replacing the query discards any existing plan and approval.
             """
-            # Checked before the clarity check, so that the check reads the query as recorded.
-            [query] = await self._guarded([query])
             conversation = _format_conversation(runtime.state["messages"])
             # include_raw exposes the call's token usage (incl. cached input) alongside the
             # parsed result; with it, parse failures surface as `parsing_error` instead of
@@ -223,7 +200,7 @@ class PrepTools:
             """
             if reason := _query_failure_reason(self.state):
                 raise ToolException(prompts.UPDATE_PLAN_BLOCKED.format(reason=reason))
-            self.state.plan = Plan(steps=await self._guarded(steps))
+            self.state.plan = Plan(steps=steps)
             # Renewed even when the steps equal the recorded ones, so a snapshot saved for an
             # earlier recording never matches a plan recorded after it.
             self.state.plan_id = _new_plan_id()

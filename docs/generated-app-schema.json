@@ -526,10 +526,10 @@
           "type": "string"
         },
         "client_rules": {
-          "description": "This channel's own rules: what the research steps must do differently for this channel's sources, such as how its datasets document their methodology, which tool lists its documents, or which metadata key holds a publication's date. Each rule gives any of these steps an instruction: the preparation agent, the research agent, research review, the report writer, and one of the two report reviews. A research step's prompt shows these rules after the application's generic rules, and a client rule is followed where it is more specific than a generic one. Rule names must be unique.",
+          "description": "This channel's own rules: what the research steps must do differently for this channel's sources, such as how its datasets document their methodology, which tool lists its documents, or which metadata key holds a publication's date. Each rule gives any of the five steps an instruction: the research agent, research review, the report writer, and one of the two report reviews. A step's prompt shows these rules after the application's generic rules, and a client rule is followed where it is more specific than a generic one. Rule names must be unique.",
           "items": {
             "additionalProperties": false,
-            "description": "One rule, as the instruction it gives each step.\n\nA rule's parts live together so that they cannot drift apart: what the research agent is asked\nto retrieve, what research review counts as a gap, what the writer presents and what a report\nreview checks are one edit. A check is judged by one of the two report reviews, so a rule sets\nat most one of their parts. The application's generic rules and a channel's client rules share\nthis shape.",
+            "description": "One rule, as the instruction it gives each research step.\n\nA rule's parts live together so that they cannot drift apart: what the research agent is asked\nto retrieve, what research review counts as a gap, what the writer presents and what a report\nreview checks are one edit. A check is judged by one of the two report reviews, so a rule sets\nat most one of their parts. The application's generic rules and a channel's client rules share\nthis shape.",
             "properties": {
               "name": {
                 "description": "The rule's name. Each step's prompt shows the rule's part under this name.",
@@ -607,22 +607,8 @@
                 "description": "What the grounded review checks for this rule. It sees the draft and the research findings, so a check may compare the report with its sources. It also reads the client rules' writer parts as context, but is not shown the blind parts, so a check that keeps content out of the report belongs in report_review_blind, where the rule on removing excluded content and the check that every fact of the question is answered both rely on it. Set at most one of report_review_blind and report_review_grounded.",
                 "title": "Report Review Grounded"
               },
-              "preparation_agent": {
-                "anyOf": [
-                  {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "What the preparation agent does for this rule. Before research starts, it restates the user's query, writes the research plan and talks to the user. Set this part for a rule that must hold in the query, the plan and those messages as well as in the report, such as a term the channel never uses. Only client rules set it.",
-                "title": "Preparation Agent"
-              },
               "forbidden_phrases": {
-                "description": "Phrases that the report, the research query and the plan must not use, for a rule about a term the channel never uses. Before Deep Research shows one of these texts, it looks for each phrase, ignoring case and treating spaces, line breaks, hyphens and dashes between its words alike. A small model then rewords each sentence that uses a phrase as this rule's report_writer part says, or its preparation_agent part for the query and the plan. A phrase stays in the name of a source and in a quotation that the sources hold word for word. Set report_writer or preparation_agent with it. Only client rules set it.",
+                "description": "Phrases that the report must not use, for a rule about a term the channel never uses. Before Deep Research delivers the report, it looks for each phrase, ignoring case and treating spaces, line breaks, hyphens and dashes between its words alike. A small model then rewords each sentence that uses a phrase as this rule's report_writer part says. A phrase stays only in the name of a source: a publication, a publication series, a dataset or a data series. It does not stay in a quotation, also when the sources or the user wrote the phrase. The research query and the plan are not checked. Set report_writer with it. Only client rules set it.",
                 "items": {
                   "type": "string"
                 },

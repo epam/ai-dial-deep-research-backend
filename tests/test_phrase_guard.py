@@ -11,7 +11,6 @@ from pydantic import ValidationError
 from dial_deep_research.app import phrase_guard as guard_module
 from dial_deep_research.app.phrase_guard import (
     GuardSources,
-    GuardTarget,
     PhraseGuard,
     SourceText,
 )
@@ -23,7 +22,6 @@ pytestmark = pytest.mark.asyncio
 _RULE = QualityRule(
     name="Unemployment wording",
     report_writer='Write "unemployment rate" wherever you would write "jobless rate".',
-    preparation_agent='In the query and the plan, write "unemployment rate" for "jobless rate".',
     forbidden_phrases=["jobless rate"],
     allowed_names=["Jobless rate index"],
 )
@@ -36,12 +34,11 @@ def _guard(
     responder: object = _FIX,
     *,
     rules: tuple[QualityRule, ...] = (_RULE,),
-    target: GuardTarget = GuardTarget.REPORT,
     fail: Exception | None = None,
 ) -> tuple[PhraseGuard, FakeGuardModel]:
     model = FakeGuardModel(responder, fail=fail)  # type: ignore[arg-type]
     monkeypatch.setattr(guard_module, "get_chat_model", lambda model_config: model)
-    return PhraseGuard(rules=rules, target=target), model
+    return PhraseGuard(rules=rules), model
 
 
 async def _check(guard: PhraseGuard, text: str, sources: GuardSources | None = None) -> str:
@@ -77,7 +74,7 @@ async def test_a_text_without_the_phrase_costs_no_call(monkeypatch: pytest.Monke
 async def test_the_phrase_is_found_in_any_case_and_across_separators_and_emphasis(
     monkeypatch: pytest.MonkeyPatch, use: str
 ) -> None:
-    guard, model = _guard(monkeypatch, lambda part, message: ("keep", [], [], None))
+    guard, model = _guard(monkeypatch, lambda part, message: ("keep", [], None))
 
     await _check(guard, f"The {use} figures rose.")
 
@@ -118,7 +115,7 @@ async def test_an_allowed_name_in_its_own_case_costs_no_call(
 async def test_an_allowed_name_in_another_case_is_asked_about(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    guard, model = _guard(monkeypatch, lambda part, message: ("keep", [], [], None))
+    guard, model = _guard(monkeypatch, lambda part, message: ("keep", [], None))
 
     await _check(guard, "The jobless rate index rose to 104.2.")
 
@@ -200,7 +197,7 @@ async def test_a_code_block_holds_no_part(monkeypatch: pytest.MonkeyPatch) -> No
 async def test_a_sentence_continued_on_the_next_line_is_one_part(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    guard, model = _guard(monkeypatch, lambda part, message: ("keep", [], [], None))
+    guard, model = _guard(monkeypatch, lambda part, message: ("keep", [], None))
 
     await _check(guard, "The jobless\nrate rose. Wages grew.")
 
@@ -242,33 +239,6 @@ async def test_the_model_gets_the_rule_and_each_parts_context(
     assert "expect the jobless rate to fall" in message
 
 
-async def test_the_query_and_plan_guard_follows_the_preparation_part(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    guard, model = _guard(monkeypatch, target=GuardTarget.QUERY_AND_PLAN)
-
-    await _check(guard, "Find the jobless rate.")
-
-    [(system, _)] = model.messages
-    assert _RULE.preparation_agent is not None
-    assert _RULE.preparation_agent in system[1]
-    assert "a research query and a research plan" in system[1]
-
-
-async def test_a_rule_with_a_writer_part_only_instructs_the_query_and_plan_guard(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    rule = QualityRule(
-        name="Wording", report_writer="Write the unemployment rate.", forbidden_phrases=["jobless"]
-    )
-    guard, model = _guard(monkeypatch, rules=(rule,), target=GuardTarget.QUERY_AND_PLAN)
-
-    await _check(guard, "Find the jobless figures.")
-
-    system, _ = model.messages[0]
-    assert "Write the unemployment rate." in system[1]
-
-
 async def test_a_long_source_value_is_not_a_name_the_sources_give(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -300,8 +270,8 @@ async def test_a_rewording_that_changes_a_number_is_asked_again(
 ) -> None:
     answers = iter(
         [
-            ("reword", [], [], "The unemployment rate rose to 4.3%."),
-            ("reword", [], [], "The unemployment rate rose to 4.2%."),
+            ("reword", [], "The unemployment rate rose to 4.3%."),
+            ("reword", [], "The unemployment rate rose to 4.2%."),
         ]
     )
     guard, model = _guard(monkeypatch, lambda part, message: next(answers))
@@ -317,7 +287,7 @@ async def test_a_rewording_that_drops_a_marker_twice_leaves_the_part_as_written(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     guard, model = _guard(
-        monkeypatch, lambda part, message: ("reword", [], [], "The unemployment rate rose.")
+        monkeypatch, lambda part, message: ("reword", [], "The unemployment rate rose.")
     )
     caplog.set_level(logging.INFO, logger=guard_module.__name__)
     text = "The jobless rate rose [doc 3, page 2]."
@@ -332,67 +302,38 @@ async def test_a_rewording_that_drops_a_marker_twice_leaves_the_part_as_written(
     assert all("jobless" not in record.getMessage() for record in caplog.records)
 
 
-async def test_a_quotation_the_sources_hold_keeps_the_phrase(
+async def test_a_quotation_the_sources_hold_does_not_keep_the_phrase(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quotation = "the jobless rate is likely to fall"
-    guard, _ = _guard(monkeypatch, lambda part, message: ("keep", [], [quotation], None))
+    reworded = 'The bulletin says: "the unemployment rate is likely to fall" [doc 3, page 2].'
+    answers = iter([("keep", [], None), ("reword", [], reworded)])
+    guard, model = _guard(monkeypatch, lambda part, message: next(answers))
     sources = GuardSources(
         texts=[SourceText(origin="a tool result", text=f"It says {quotation} in 2025.")]
     )
-    text = f'The bulletin says: "{quotation}" [doc 3, page 2].'
 
-    outcome = await guard.check([text], sources=sources)
+    delivered = await _check(guard, f'The bulletin says: "{quotation}" [doc 3, page 2].', sources)
 
-    assert outcome.texts == [text]
-    assert outcome.kept == 1
+    assert delivered == reworded
+    assert "A quotation does not keep a forbidden phrase" in model.messages[1][1][1]
 
 
-async def test_a_quotation_the_sources_do_not_hold_is_reworded(
+async def test_the_users_words_in_quotation_marks_do_not_keep_the_phrase(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    answers = iter(
-        [
-            ("keep", [], ["the jobless rate trends"], None),
-            ("reword", [], [], "Analysts discuss the unemployment rate trends."),
-        ]
-    )
-    guard, model = _guard(monkeypatch, lambda part, message: next(answers))
+    guard, _ = _guard(monkeypatch)
 
-    delivered = await _check(guard, 'Analysts discuss "the jobless rate trends".')
+    delivered = await _check(guard, 'The query asks for "the jobless rate by region".')
 
-    assert delivered == "Analysts discuss the unemployment rate trends."
-    assert "outside a quotation" in model.messages[1][1][1]
-
-
-async def test_source_words_without_quotation_marks_are_not_a_quotation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    sentence = "The jobless rate rose sharply in 2024"
-    guard, _ = _guard(monkeypatch, lambda part, message: ("keep", [], [sentence], None))
-    sources = GuardSources(texts=[SourceText(origin="a tool result", text=f"{sentence}.")])
-
-    outcome = await guard.check([f"{sentence} [doc 3, page 2]."], sources=sources)
-
-    assert outcome.unresolved == 1
-
-
-async def test_the_phrase_alone_in_quotation_marks_is_not_a_quotation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    guard, _ = _guard(monkeypatch, lambda part, message: ("keep", [], ["jobless rate"], None))
-    sources = GuardSources(texts=[SourceText(origin="a tool result", text="The jobless rate.")])
-
-    outcome = await guard.check(['The so-called "jobless rate" rose.'], sources=sources)
-
-    assert outcome.unresolved == 1
+    assert delivered == 'The query asks for "the unemployment rate by region".'
 
 
 async def test_a_series_name_a_tool_result_writes_keeps_the_phrase(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     guard, _ = _guard(
-        monkeypatch, lambda part, message: ("keep", ["Youth jobless rate, total"], [], None)
+        monkeypatch, lambda part, message: ("keep", ["Youth jobless rate, total"], None)
     )
     sources = GuardSources(
         texts=[SourceText(origin="a tool result", text='{"series": "Youth jobless rate, total"}')]
@@ -409,7 +350,7 @@ async def test_a_name_in_another_case_than_the_sources_write_it_is_not_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     guard, _ = _guard(
-        monkeypatch, lambda part, message: ("keep", ["Youth Jobless Rate, Total"], [], None)
+        monkeypatch, lambda part, message: ("keep", ["Youth Jobless Rate, Total"], None)
     )
     sources = GuardSources(
         texts=[SourceText(origin="a tool result", text='{"series": "Youth jobless rate, total"}')]
@@ -426,7 +367,7 @@ async def test_a_source_name_the_part_writes_in_another_case_takes_the_sources_s
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     guard, model = _guard(
-        monkeypatch, lambda part, message: ("keep", ["Youth jobless rate, total"], [], None)
+        monkeypatch, lambda part, message: ("keep", ["Youth jobless rate, total"], None)
     )
     sources = GuardSources(
         texts=[SourceText(origin="a tool result", text='{"series": "Youth jobless rate, total"}')]
@@ -450,7 +391,6 @@ async def test_a_rewording_may_keep_a_source_name_and_reword_the_rest(
         lambda part, message: (
             "reword",
             ["Youth jobless rate, total"],
-            [],
             "The unemployment rate and the Youth jobless rate, total series rose.",
         ),
     )
@@ -470,7 +410,7 @@ async def test_a_rewording_that_moves_a_number_is_not_accepted(
 ) -> None:
     guard, _ = _guard(
         monkeypatch,
-        lambda part, message: ("reword", [], [], "The unemployment rate rose 2024% in 5."),
+        lambda part, message: ("reword", [], "The unemployment rate rose 2024% in 5."),
     )
     text = "The jobless rate rose 5% in 2024."
 
@@ -486,7 +426,7 @@ async def test_a_claimed_name_longer_than_a_name_is_not_kept(
     sentence = (
         "in March the jobless rate rose again across most of the regions that the survey covers"
     )
-    guard, _ = _guard(monkeypatch, lambda part, message: ("keep", [sentence], [], None))
+    guard, _ = _guard(monkeypatch, lambda part, message: ("keep", [sentence], None))
     sources = GuardSources(texts=[SourceText(origin="a tool result", text=f"Overall, {sentence}.")])
 
     outcome = await guard.check([f"Overall, {sentence}."], sources=sources)
@@ -502,10 +442,9 @@ async def test_a_rewording_that_changes_a_known_source_name_is_not_accepted(
             (
                 "reword",
                 [],
-                [],
                 "The Unemployment rate index shows that the unemployment rate rose.",
             ),
-            ("reword", [], [], "The Jobless rate index shows that the unemployment rate rose."),
+            ("reword", [], "The Jobless rate index shows that the unemployment rate rose."),
         ]
     )
     guard, model = _guard(monkeypatch, lambda part, message: next(answers))
@@ -520,7 +459,7 @@ async def test_the_sources_spelling_keeps_the_emphasis_inside_the_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     guard, _ = _guard(
-        monkeypatch, lambda part, message: ("keep", ["Youth jobless rate, total"], [], None)
+        monkeypatch, lambda part, message: ("keep", ["Youth jobless rate, total"], None)
     )
     sources = GuardSources(
         texts=[SourceText(origin="a tool result", text='{"series": "Youth jobless rate, total"}')]
@@ -535,7 +474,7 @@ async def test_a_source_name_that_opens_a_sentence_keeps_the_capital_letter(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     guard, _ = _guard(
-        monkeypatch, lambda part, message: ("keep", ["youth jobless rate, total"], [], None)
+        monkeypatch, lambda part, message: ("keep", ["youth jobless rate, total"], None)
     )
     sources = GuardSources(
         texts=[SourceText(origin="a tool result", text='{"series": "youth jobless rate, total"}')]
@@ -569,7 +508,6 @@ async def test_a_rewording_that_changes_a_link_address_is_not_accepted(
         lambda part, message: (
             "reword",
             [],
-            [],
             part.replace("jobless", "unemployment").replace("Jobless", "Unemployment"),
         ),
     )
@@ -581,30 +519,31 @@ async def test_a_rewording_that_changes_a_link_address_is_not_accepted(
     assert outcome.unresolved == 1
 
 
-async def test_a_failed_call_leaves_the_text_and_the_next_check_asks_again(
+async def test_a_failed_call_leaves_the_text_as_written(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     guard, model = _guard(monkeypatch, fail=TimeoutError())
     text = "The jobless rate rose."
 
-    first = await guard.check([text], sources=GuardSources())
-    await guard.check([text], sources=GuardSources())
+    outcome = await guard.check([text], sources=GuardSources())
 
-    assert first.texts == [text]
-    assert first.error == "TimeoutError"
-    assert model.calls == 2
+    assert outcome.texts == [text]
+    assert outcome.unresolved == 1
+    assert outcome.error == "TimeoutError"
+    assert model.calls == 1
 
 
-async def test_a_settled_part_is_remembered_within_the_turn(
+async def test_parts_with_the_same_text_are_asked_about_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     guard, model = _guard(monkeypatch)
+    draft = "| Measure | 2024 |\n|---|---|\n| Jobless rate | 4.2% |\n\n| Measure | 2025 |\n|---|---|\n| Jobless rate | 4.0% |\n"
 
-    first = await _check(guard, "Find the jobless rate.")
-    second = await _check(guard, "Find the jobless rate.")
+    outcome = await guard.check([draft], sources=GuardSources())
 
-    assert first == second == "Find the unemployment rate."
-    assert model.calls == 1
+    assert model.parts_sent() == ["Jobless rate"]
+    assert outcome.texts == [draft.replace("Jobless rate", "Unemployment rate")]
+    assert outcome.parts == 1
 
 
 async def test_a_guard_without_a_phrase_rule_returns_every_text(
@@ -621,17 +560,17 @@ async def test_a_guard_without_a_phrase_rule_returns_every_text(
 async def test_one_call_carries_the_parts_of_several_texts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    guard, model = _guard(monkeypatch, target=GuardTarget.QUERY_AND_PLAN)
+    guard, model = _guard(monkeypatch)
 
     outcome = await guard.check(
-        ["Find the jobless rate.", "List the datasets.", "Compare the jobless rate by region."],
+        ["The jobless rate rose.", "Wages grew.", "The jobless rate fell in two regions."],
         sources=GuardSources(),
     )
 
     assert outcome.texts == [
-        "Find the unemployment rate.",
-        "List the datasets.",
-        "Compare the unemployment rate by region.",
+        "The unemployment rate rose.",
+        "Wages grew.",
+        "The unemployment rate fell in two regions.",
     ]
     assert model.calls == 1
 
@@ -674,7 +613,7 @@ def test_allowed_names_without_phrases_are_rejected() -> None:
 
 
 def test_phrases_without_a_part_that_says_what_to_write_are_rejected() -> None:
-    with pytest.raises(ValidationError, match="without report_writer or preparation_agent"):
+    with pytest.raises(ValidationError, match="without report_writer"):
         QualityRule(
             name="Wording", report_review_blind="Check it.", forbidden_phrases=["jobless rate"]
         )

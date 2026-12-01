@@ -18,16 +18,15 @@ See proposal.md, "Why". Three facts shape the approach:
 
 **Goals:**
 
-- No forbidden phrase in the delivered report, the recorded query or the recorded plan, outside a
-  source name or a real quotation.
+- No forbidden phrase in the delivered report, outside a source name.
 - A source name keeps the exact wording and case the source gives it.
 - The rest of the text comes back byte for byte.
 
 **Non-Goals:**
 
-- The preparation agent's streamed messages. The text reaches the client while the model writes
-  it. A check would have to hold the stream back to each sentence end, and then fix the stored
-  message as well.
+- The research query, the plan and the preparation agent's messages. The plan keeps the user's
+  wording. The sources use the phrase, and research searches them under the plan's words, so a
+  reworded plan could find less.
 - Research. The research agent must still search the sources under the phrase they use.
 
 ## Decisions
@@ -51,11 +50,10 @@ one sentence and its context, so a small model with no reasoning is enough.
 
 ### The model's claims are checked against the sources
 
-The model lists the source names and the quotations it keeps a phrase in. Code accepts a source
-name only when the sources write it word for word, in the same case, in at most 12 words, and a
-quotation only when it also stands in quotation marks in the part. A claim that cannot be checked
-is not accepted. The model therefore cannot keep a made-up name or quotation, or a copied sentence
-of more than 12 words without quotation marks.
+The model lists the source names it keeps a phrase in. Code accepts a source name only when the
+sources write it word for word, in the same case, in at most 12 words. A claim that cannot be
+checked is not accepted. The model therefore cannot keep a made-up name, or a copied sentence of
+more than 12 words.
 
 Code cannot tell a name inside a source's running text from other running text. It accepts both,
 so a copied fragment of up to 12 words stays when the model gives it as a source name. The
@@ -66,6 +64,16 @@ the sources mention only in running text into a name no source states (constitut
 A rewording must also keep what code can compare: each number and citation marker in its order,
 each link address, each table bar, and each source name the part writes.
 
+### A quotation does not keep a phrase
+
+The channel's term replaces the phrase everywhere outside a source name, also in a quotation from
+a source and in the user's quoted words. The prompt tells the model to change the phrase there and
+to keep the quotation marks. Code treats a use inside quotation marks like any other use, so an
+answer that keeps it is asked about again.
+
+Alternative: keep a quotation that the sources hold word for word. The quotation then shows the
+reader the phrase the channel does not use.
+
 ### What the model is shown about the sources
 
 Each part goes with the names the sources give that the part uses in any case, and the excerpts of
@@ -74,31 +82,31 @@ such as a series' `"name"`, or a list item's label in the data-sources string, o
 Longer values are sentences, and listing them as names would invite the model to keep running text.
 
 When the model keeps a source name that the part writes in another case, code writes it as the
-sources do. A model asked to "keep" a lowercase series name tends to keep the part unchanged, and
-asked again, to replace the phrase in the name. Code can make the fix exactly, because the name was
+sources do. Code makes this fix, not the model, because code can make it exactly: the name was
 already checked against the sources. It changes only the case of the name's letters, so emphasis
 inside the name stays, and it keeps a capital letter that opens the part.
 
 ### The phrases live in the client rule
 
-`forbidden_phrases` and `allowed_names` are fields of the `QualityRule` whose `report_writer` or
-`preparation_agent` part says what to write instead. The guard's model reads that part. A
-separate channel-level list would be a second place to keep in step with the rule.
+`forbidden_phrases` and `allowed_names` are fields of the `QualityRule` whose `report_writer`
+part says what to write instead. The guard's model reads that part. A separate channel-level list
+would be a second place to keep in step with the rule.
 
 ## Risks / Trade-offs
 
 - [A source name that no tool result writes as a whole value, such as a name inside running text]
   → The model still sees the excerpts. When it keeps the name, code accepts it as long as the
   sources write it word for word, in at most 12 words.
-- [The model gives a copied fragment of source text as a source name] → A fragment of up to 12
-  words stays, without quotation marks. The prompt defines a source name, and task 2.2 measures
-  that the model does not keep copied source text.
+- [The model gives a copied fragment of source text, or a short quotation, as a source name] → A
+  fragment of up to 12 words that the sources hold word for word stays. The prompt defines a
+  source name, and the evaluation needs to cover that the model gives neither as a source name.
+- [A reworded quotation no longer matches its source word for word] → The channel prefers its
+  term to the source's wording. The quotation marks and the citation marker stay, so the reader
+  can still find the source.
 - [The guard's model is not deployed on an environment] → Every guard call fails, the text is
   delivered as written, and each failure logs a WARNING with the exception kind.
 - [A delivered rewording no review has seen] → The rewording changes one sentence, under the
   checks on numbers, markers and table bars. The reviews still judge everything else.
-- [The plan's guard call adds a few seconds to `update_plan`] → It runs only when a step uses a
-  phrase. A part settled once in a turn is not asked about again.
 
 ## Migration Plan
 
