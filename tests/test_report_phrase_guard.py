@@ -18,7 +18,9 @@ from langgraph.types import ValuesStreamPart
 
 from dial_deep_research.app import phrase_guard as guard_module
 from dial_deep_research.app.data_sources import DataSources
+from dial_deep_research.app.history import Clarification, CrossTurnPrepState
 from dial_deep_research.app.phrase_guard import PhraseGuard
+from dial_deep_research.app.preparation.tools import PrepTools
 from dial_deep_research.app.research.citation_lookups import CitationLookups
 from dial_deep_research.app.research.data_queries import DataQueryStore
 from dial_deep_research.app.research.runner import ResearchRunner
@@ -214,3 +216,19 @@ async def test_a_channel_without_a_forbidden_phrase_makes_no_guard_call(
 
     assert model.calls == 0
     assert choice.content.startswith(draft)
+
+
+async def test_the_plan_keeps_the_users_wording(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = FakeGuardModel(_FIX)
+    monkeypatch.setattr(guard_module, "get_chat_model", lambda model_config: model)
+    state = CrossTurnPrepState(
+        current_query="What was the jobless rate in 2024?",
+        clarification=Clarification(questions=[]),
+    )
+    update_plan = PrepTools(state, today_date="2026-08-21", data_sources="publications").build()[1]
+
+    await update_plan.coroutine(steps=["Retrieve the jobless rate for 2024."])
+
+    assert state.plan is not None
+    assert state.plan.steps == ["Retrieve the jobless rate for 2024."]
+    assert model.calls == 0
