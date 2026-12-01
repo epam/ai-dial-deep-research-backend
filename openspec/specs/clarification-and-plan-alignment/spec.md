@@ -673,6 +673,11 @@ state across requests.
 The scope of a request is what to find and what to do with it, such as compare or explain. Where
 to look and how to present the answer are not scope.
 
+These rules exist because the report places content by the query and the plan. Key Findings gives
+what the query asks for. Additional context gives the rest, including the scope that only the plan
+adds (see "Reports follow the configured report structure" in **report-composition**). So a
+request that the query drops leaves Key Findings, and scope that the query adds enters it.
+
 The preparation agent's prompt SHALL say that the query it records with `update_query` keeps
 exactly what the user asks for, because research and the report work from the query:
 
@@ -696,7 +701,9 @@ it MAY have several sentences.
 
 When the user changes the scope or where to look, in any message, also after a plan is presented,
 the agent SHALL call `update_query` with the changed query, and then record the plan again with
-`update_plan`. The `update_query` tool's description SHALL say to call it again in that case.
+`update_plan`. The `update_query` tool's description SHALL say to call it again in that case. A
+change that reaches only the plan would put the changed scope in Additional context, not in Key
+Findings.
 
 When the query limits where to look, the plan SHALL name only the data sources that the query
 allows, so that the plan does not contradict the query.
@@ -785,6 +792,10 @@ Each plan step SHALL keep each requested item as the query states it: it SHALL N
 item, and it SHALL NOT add a qualifier or a condition to it. A data source that the step names is
 not a qualifier. The plan MAY add a step for related context that helps to answer the query, and
 SHALL add at most one such step.
+
+A step that narrows or qualifies a requested item makes research look for less than the query
+asks for, so Key Findings can miss the requested answer. Each step of related context adds content
+to Additional context and costs research time, so the plan keeps such steps to one.
 
 #### Scenario: A plan step keeps the requested item as the query states it
 
