@@ -245,8 +245,7 @@ the gap of another.""",
   facts:
   - the later plans of research review. They are the retrieval steps that research took;
   - the part of a plan item that says where or how to search, such as a source or a kind of source
-    to check, or a phrase such as "stated forecasts or context on X". The values that the search
-    found answer the plan item.
+    to check. The values that the search found answer the plan item.
 - The other rules apply to each requested fact separately. A value for one requested fact never
   supersedes a value for another requested fact. Example: a query compares the IMF forecast of
   euro-area GDP growth for 2026 with the consensus forecast. Give the latest IMF forecast and the
@@ -538,8 +537,8 @@ query of a near-match series.""",
         report_review_blind="""\
 - A near match without a statement of how it is different from the requested fact is a violation.
 - A near match that the draft gives as an answer next to an exact match for the same requested
-  fact is a violation. When an exact match exists, a near match in Additional context is
-  supporting context, not a violation.
+  fact is a violation. When an exact match exists, a near match that the draft gives as context,
+  not as the answer, is not a violation.
 - The draft says that a dataset series differs from a requested fact, and also gives a value of
   that series for that requested fact. This is a violation. A value of the same series for another
   requested period that the series covers is not a violation. Example: the draft says that the

@@ -40,7 +40,7 @@ columns it carries — SHALL live in that description and SHALL be passed verbat
 report writer and the review step. No prompt, model, or spec SHALL carry per-section content
 instructions of its own, so there is exactly one place to change a section's behavior and exactly
 one place a reader has to look. The one exception is the source-selection rules, which name the
-default Overview and Additional context sections (see **source-selection**). A references section is the exception that proves it: nothing about
+default Overview section (see **source-selection**). A references section is the exception that proves it: nothing about
 its content is instructions to anyone, so its description carries the text the section itself
 shows when the report cited no source (see **application-config-schema**).
 
@@ -57,10 +57,20 @@ any configured structure: the application appends it to every report after the l
 
 The default sections' own rules live in their descriptions (see **application-config-schema**). In
 short: the Overview states the question as research understood it and the kinds of source that
-research covered, and it does not give the answer. Key Findings opens with the direct answer and
-gives the values for the requested facts. Additional context gives the supporting context and no
-value for a requested fact. Each default section is a section like any other: the report-wide
-inline citation rule applies to it.
+research covered, and it does not give the answer. Key Findings gives the direct answer to what
+the query asks for, whatever kind of ask it is, and the nearest answer when the sources give no
+exact one. Key Findings opens with the answer to the query in one to three sentences, then gives
+the values and details behind the answer; when the answer needs no details, the section holds only
+the opening. When the query asks about more than one topic, the details of each topic go under a
+`###` sub-heading of their own. Key Findings gives no context.
+Additional context gives the content from the sources that the query does not ask for, but that
+helps the reader read the answer, and it does not give the answer. Scope that the approved plan
+adds beyond the query is such content. No defined term of the source-selection rules decides
+which section an item goes to. When the user asks only for a forecast, the baseline forecast is the
+answer and the scenario values are context; when the user asks only for scenarios, it is the other
+way round, and a query that asks for both gets both as the answer. Each default
+section is a section like any other: the report-wide inline citation rule and the writer's
+formatting rules apply to it.
 
 Every configured section the writer writes SHALL be present in the report. A section SHALL NOT be
 filled with text the findings do not support in order to make it appear; a section the findings
@@ -78,6 +88,35 @@ section off, and no section of a configured structure SHALL be a references sect
 - **THEN** the delivered report SHALL carry the sections Overview, Key Findings and Additional
   context as Markdown headings in that order, written by the report writer, followed by the
   References section the app appends
+
+#### Scenario: Scenario values are context when the user asks for a forecast
+
+- **WHEN** a research turn runs on an instance that does not configure a report structure, the
+  findings hold an `IMF:WEO` baseline forecast and scenario values that deviate from it, and the
+  user asks for the forecast
+- **THEN** the writer's instructions SHALL put the baseline forecast in Key Findings and the
+  scenario values in Additional context
+
+#### Scenario: The baseline is context when the user asks for scenarios
+
+- **WHEN** the same turn runs, and the user asks how the scenarios compare
+- **THEN** the writer's instructions SHALL put the scenario values in Key Findings and the
+  baseline forecast in Additional context
+
+#### Scenario: Scope that the plan adds is context
+
+- **WHEN** a research turn runs on an instance that does not configure a report structure, the user
+  asks for the `IMF:WEO` forecast of a country's GDP growth, and the approved plan adds a step on
+  the country's unemployment forecast
+- **THEN** the writer's instructions SHALL put the GDP growth forecast in Key Findings and the
+  unemployment forecast in Additional context
+
+#### Scenario: Key Findings opens with the answer
+
+- **WHEN** a research turn runs on an instance that does not configure a report structure, and the
+  user asks about two topics, such as the `IMF:WEO` forecasts of GDP growth and of inflation
+- **THEN** the writer's instructions SHALL have Key Findings open with the answer in one to three
+  sentences, and give the details of each topic under a `###` sub-heading of its own
 
 #### Scenario: Configured structure replaces the default
 
@@ -927,8 +966,8 @@ called, so naming it there would add a per-instance input to a call that does no
 
 #### Scenario: Content that a description sends elsewhere is a violation
 
-- **WHEN** the default structure is used, and a draft gives a value for a requested fact in
-  Additional context, whose description says not to give one there
+- **WHEN** the default structure is used, and a draft gives the answer in Additional context,
+  whose description says not to give the answer there
 - **THEN** the review model SHALL report it as a violation where it stands
 
 #### Scenario: A figure cited only by its dataset is reported
@@ -1507,29 +1546,66 @@ emojis.
 
 ### Requirement: A table in the report gives the values of one source
 
-The report writer's formatting rules SHALL tell it to prefer short paragraphs and bullet lists
-inside a section. They SHALL say that a table gives values from one source, as the source-selection
-rule "Every current value, with its own source" says. They SHALL say that figures go in tables of
-one source each only where a table makes them easier to read and the section descriptions ask for
-it.
+The report-format rules on tables and on the order of values SHALL be a generic policy of their
+own, "Report format", that applies to every section. The writer's Formatting section SHALL tell it
+to prefer short paragraphs and bullet lists inside a section, and SHALL point to "Report format"
+for figures and tables. The policy SHALL have two rules:
 
-How a table is titled, ordered and cited is a section rule, so it lives in the section
-descriptions. In the default structure, the description of Key Findings carries these rules. Two
-source-selection rules also apply to the title of a table of one source: "Every current value, with
-its own source" says that the title names its source, and "Stated date and described period" says
-that it gives its source's stated date (see **source-selection**). How a table cell is exempt from
-an inline citation is a citation rule (see **research-execution**).
+- "Tables of one source". Its writer part SHALL say: one place is one page of a publication or one
+  dataset; an indicator value is the value of an indicator for a geography, a period or a scenario;
+  in each section, three or more indicator values from one place go in a table, and one or two
+  indicator values from one place and a finding in words go outside a table; a table of a
+  publication holds the figures of one page, because two pages can give figures of different dates
+  or conditions; a table of a dataset holds the figures of that dataset and can hold the figures of
+  several of its data queries, because they share one source and one stated date; figures that a
+  source quotes from another organisation belong to another place; a figure of a table is not
+  repeated outside the table in the same section, and a sentence next to the table can say what the
+  table gives, such as the indicator and the period, without its figures; a table has no row,
+  column or cell for a value that another rule omits; the values for one requested fact follow the
+  order of their stated dates, the latest first, and the near matches from the nearest, in sentences
+  and in tables; a table that combines sources, which only the query or the approved plan can ask
+  for, is governed by the source-selection rule "Every current value, with its own source". Its
+  grounded-review part SHALL make the grounded review report a table with figures from two or more
+  places, unless the query or the approved plan asks for a table that combines sources; a row,
+  column or cell for a value that another rule omits; and values out of the order of their stated
+  dates. It SHALL tell the grounded review not to ask for a table where the draft gives values in
+  sentences.
+- "Table titles and citations". Its writer part SHALL say: the title of a table names its source by
+  the dataset name or the publication title and gives its stated date; the title cites the page, or
+  each data query, that gives the figures of the table, and the cells carry no citation. Its
+  blind-review part SHALL make the blind review report, for a table of one source, a title without
+  its source or stated date, a title without the citations of its figures, a title that cites two
+  or more pages, a cell with a citation, a table with one or two figures, and a sentence of the
+  same section that repeats a figure of the table.
 
-#### Scenario: The writer is told that a table holds one source
+The section descriptions say what content each section holds, and carry no table rules. How a
+table cell is exempt from an inline citation is a citation rule (see **research-execution**).
+
+#### Scenario: The writer is told the table rules for every section
 
 - **WHEN** the report writer's system prompt is rendered
-- **THEN** its formatting rules SHALL prefer short paragraphs and bullet lists, SHALL say that a
-  table gives values from one source, and SHALL make tables of one source each depend on the
-  section descriptions asking for them
+- **THEN** it SHALL carry the "Report format" rules, which say that they apply to every section
 
-#### Scenario: The default structure asks for tables in Key Findings
+#### Scenario: Each review receives its part of the table rules
 
-- **WHEN** a research turn runs on an instance that does not configure a report structure, and the
-  findings hold GDP growth for three countries from one `IMF:WEO` data query
-- **THEN** the writer's instructions SHALL allow one table of those values in Key Findings, whose
-  title names the dataset and carries the data query's citation
+- **WHEN** the blind review's and the grounded review's prompts are rendered
+- **THEN** the blind review SHALL receive the check of "Table titles and citations", and the
+  grounded review the check of "Tables of one source"
+
+#### Scenario: A table in Additional context follows the same rules
+
+- **WHEN** a draft gives context from one `IMF:WEO` data query in a table in Additional context
+- **THEN** the writer's instructions SHALL have the table's title name the dataset, give its
+  stated date and carry the data query's citation, and SHALL have the cells carry no citation
+
+#### Scenario: One or two figures of one place go in a sentence
+
+- **WHEN** a draft gives the 2026 and 2027 GDP growth forecasts of one `IMF:WEO` data query in a
+  table of two rows
+- **THEN** the blind review SHALL report the table, and ask to give the two figures in a sentence
+
+#### Scenario: A table of a publication holds the figures of one page
+
+- **WHEN** a draft gives in one table growth forecasts from page 2 and inflation forecasts from
+  page 5 of `Market Outlook 2025`, and the title cites both pages
+- **THEN** the blind review SHALL report the title, and ask for one table or sentence for each page

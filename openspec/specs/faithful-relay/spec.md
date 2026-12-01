@@ -901,9 +901,10 @@ The text the prompts already carry SHALL NOT contradict the faithful-relay rules
 No default section description SHALL ask for more than summaries and comparisons of what the
 sources say. The default Overview SHALL ask for the question as research understood it and the
 kinds of source research covered, and SHALL NOT ask for the answer. The default Key Findings SHALL
-ask for the direct answer and the values for the requested facts. The default Additional context
-SHALL ask for supporting context from the sources, with one clause on how each item bears on the
-answer, and for no value for a requested fact.
+ask for the direct answer to what the query asks for, and for the values and details behind the
+answer. The default Additional context SHALL ask for content from the sources that the query does
+not ask for but that helps the reader read the answer, with one clause on how each item bears on
+the answer, and SHALL NOT ask for the answer.
 
 #### Scenario: The defaults are rendered
 

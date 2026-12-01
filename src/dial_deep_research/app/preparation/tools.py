@@ -132,7 +132,8 @@ class PrepTools:
             Call this first with a faithful restatement of the user's request. For a request to
             calculate, round or convert a figure, follow the section "Unsupported operations" of
             your instructions. Call this again with a refined query after the user answers
-            clarifying questions.
+            clarifying questions, and when the user changes the scope or where to look, also
+            after a plan is presented.
             Returns clarifying questions to ask, or confirms the query is clear.
             Replacing the query discards any existing plan and approval.
             """
