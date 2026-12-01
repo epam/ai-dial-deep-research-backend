@@ -57,6 +57,7 @@ def test_the_policies_render_in_order() -> None:
         "Terminology",
         "Language and style",
         "Removed content",
+        "Report format",
     ]
     block = render_generic_rules(
         RuleStep.REPORT_WRITER, source_kinds=BOTH_SOURCE_KINDS, glossary=True
@@ -69,6 +70,7 @@ def test_the_policies_render_in_order() -> None:
             "Terminology",
             "Language and style",
             "Removed content",
+            "Report format",
         )
     ]
     assert indexes == sorted(indexes)

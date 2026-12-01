@@ -26,7 +26,8 @@ step's prompt, not even its name.
 
 The generic rules SHALL be grouped into policies: source selection, faithful relay (see
 **faithful-relay**), terminology (see **terminology**), language and style (see
-**language-and-style**), and removal (see **prohibited-content**). Each policy SHALL be rendered as
+**language-and-style**), removal (see **prohibited-content**), and report format (see
+**report-composition**). Each policy SHALL be rendered as
 a block of its own, with a heading and an opening sentence for each step, in that order, and the
 client rules SHALL follow the last one. A policy with no part for a step SHALL add no block to that
 step's prompt. The two reviews' blocks SHALL present their parts as checks. The statement of the
@@ -105,8 +106,9 @@ Three constraints follow from what the steps can do:
 #### Scenario: The policies render in order, each under its own heading
 
 - **WHEN** any step's system prompt is rendered
-- **THEN** it SHALL carry, of the source-selection, faithful-relay, terminology, language-and-style
-  and removal blocks, those that have a part for that step, in that order, then the client rules,
+- **THEN** it SHALL carry, of the source-selection, faithful-relay, terminology, language-and-style,
+  removal and report-format blocks, those that have a part for that step, in that order, then the
+  client rules,
   each block under its own heading, and only the source-selection block SHALL open with the
   statement of the channel's kinds of source
 
@@ -814,8 +816,8 @@ step the following.
 - **Report review:**
   - a near match without a statement of how it differs from the requested fact is a violation;
   - a near match that the draft gives as an answer next to an exact match for the same requested
-    fact is a violation, and a near match in Additional context is supporting context, not a
-    violation;
+    fact is a violation, and a near match that the draft gives as context, not as the answer, is
+    not a violation;
   - a value that the draft gives for a requested fact from a dataset series that the draft says
     differs from that fact is a violation. A value of the same series for another requested period
     that the series covers is not a violation, and neither is a named series that the draft
@@ -848,8 +850,8 @@ step the following.
 
 - **WHEN** a draft gives the euro-area unemployment rate for 2025 as the answer, and next to it, as
   a second answer, the rate for Germany
-- **THEN** report review SHALL report a violation, and SHALL NOT report one when the rate for
-  Germany appears in Additional context
+- **THEN** report review SHALL report a violation, and SHALL NOT report one when the draft gives
+  the rate for Germany as context, not as an answer
 
 ### Requirement: Rule 10 — missing evidence is stated only for what the user asked for
 
