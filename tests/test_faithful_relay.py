@@ -268,7 +268,32 @@ def test_the_research_agent_is_told_why_a_search_summary_is_not_evidence() -> No
 
 
 def test_the_restated_query_keeps_formatting_requests() -> None:
-    assert "Keep the user's formatting requests in it, such as a unit" in _words(PREP_AGENT_SYSTEM)
+    assert "Keep the user's formatting requests, such as a unit." in _words(PREP_AGENT_SYSTEM)
+
+
+def test_the_restated_query_keeps_exactly_the_users_scope_and_sources() -> None:
+    prompt = _words(PREP_AGENT_SYSTEM)
+    assert "The scope is what to find and what to do with it" in prompt
+    assert "Do not merge a question into another question or request." in prompt
+    assert "Keep every breakdown that the user asks for" in prompt
+    assert "Keep every requirement of the user on where to look" in prompt
+    assert "Add nothing that the user did not ask for: no scope, no source" in prompt
+    assert (
+        "when the user changes the scope or where to look, call `update_query` with the changed query"
+        in prompt
+    )
+    assert "also after you present a plan" in prompt
+    assert "The plan relays what the user asks for" not in prompt
+    assert "The restated query and the plan keep what the user asked for" not in prompt
+
+
+def test_a_plan_step_keeps_the_requested_item_and_related_context_is_at_most_one_step() -> None:
+    prompt = _words(PREP_AGENT_SYSTEM)
+    assert "A plan step keeps each requested item as the query states it." in prompt
+    assert "Do not narrow the item, and do not add a qualifier or a condition to it." in prompt
+    assert "A data source that the step names is not a qualifier." in prompt
+    assert "The plan can add a step for related context that helps to answer the query." in prompt
+    assert "Add at most one such step." in prompt
 
 
 def test_the_report_writes_every_figure_as_its_source_gives_it() -> None:

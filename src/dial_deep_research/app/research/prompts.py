@@ -27,6 +27,7 @@ from .language_style import (
     LANGUAGE_AND_STYLE_TERMS,
 )
 from .prohibited_content import REMOVAL_RULES
+from .report_format import REPORT_FORMAT_RULES
 from .report_length import SECTION_HEADING_PREFIX
 from .source_selection import (
     SOURCE_SELECTION_RESEARCH_TERMS,
@@ -252,6 +253,24 @@ REMOVAL_POLICY = GenericPolicy(
     rules=REMOVAL_RULES,
 )
 
+REPORT_FORMAT_POLICY = GenericPolicy(
+    headings={
+        RuleStep.REPORT_WRITER: (
+            "Report format",
+            "These rules say how the report presents figures, in every section.",
+        ),
+        RuleStep.REPORT_REVIEW_BLIND: (
+            "Report-format checks",
+            "Check the draft against the rule below, in every section.",
+        ),
+        RuleStep.REPORT_REVIEW_GROUNDED: (
+            "Report format, judged against the findings",
+            "Check the draft against the rule below, in every section.",
+        ),
+    },
+    rules=REPORT_FORMAT_RULES,
+)
+
 # The rendering order. Source selection comes first because it defines the terms, such as value
 # and stated date, that the faithful-relay rules use.
 GENERIC_POLICIES: tuple[GenericPolicy, ...] = (
@@ -260,6 +279,7 @@ GENERIC_POLICIES: tuple[GenericPolicy, ...] = (
     TERMINOLOGY_POLICY,
     LANGUAGE_AND_STYLE_POLICY,
     REMOVAL_POLICY,
+    REPORT_FORMAT_POLICY,
 )
 
 _CLIENT_RULES_BLOCK = """## {heading}
@@ -820,9 +840,8 @@ document and page. Such a fact names the publication series as its source in wor
 
 ## Formatting
 
-Inside a section, prefer short paragraphs and bullet lists. A table gives values from one source,
-as the rule "Every current value, with its own source" says. Where a table makes figures easier to
-read, give them in tables of one source each, when the section descriptions ask for it.
+Inside a section, prefer short paragraphs and bullet lists. The rules under "Report format" say
+how to present figures and tables.
 
 The whole report is **valid Markdown**: well-formed headings, lists, tables and emphasis, and
 nothing that renders as broken markup. The inline citations below are the single exception — they

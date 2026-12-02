@@ -156,7 +156,7 @@ sequenceDiagram
             L-->>T: approved, or not approved / recorded plan is stale
             T-->>A: verdict
         else user asks for changes
-            Note over A: revise the steps and<br/>call update_plan again
+            Note over A: revise the steps and<br/>call update_plan again;<br/>a change to the scope or to where<br/>to look calls update_query first
         end
     end
 
@@ -440,8 +440,9 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   review checks are defined together. The generic rules come first, grouped into policies, one
   block each in this order: source selection (`app/research/source_selection.py`), faithful relay
   (`app/research/faithful_relay.py`), whose terms use the source-selection ones, terminology
-  (`app/research/terminology.py`), language and style (`app/research/language_style.py`), and
-  removal (`app/research/prohibited_content.py`). A policy's terms open its block, and a policy
+  (`app/research/terminology.py`), language and style (`app/research/language_style.py`),
+  removal (`app/research/prohibited_content.py`), and report format
+  (`app/research/report_format.py`). A policy's terms open its block, and a policy
   with no part for a call adds no block. Some rules render only on a channel that configures a
   glossary. The source-selection block opens with a sentence naming the kinds of source the
   channel's servers give it (publications, datasets or both), so a part about a kind the channel
