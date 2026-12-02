@@ -49,6 +49,7 @@ def _state(
         reports=[],
         report_reviews=[],
         report_revision_failed=False,
+        added_scope=None,
     )
 
 
@@ -197,6 +198,7 @@ def _report_state(**overrides: Any) -> ResearchState:
         "reports": ["the draft"],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
     return ResearchState(**{**state, **overrides})  # type: ignore[typeddict-item]
 

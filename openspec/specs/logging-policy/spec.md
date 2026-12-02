@@ -99,44 +99,49 @@ count, token usage when available including the cached-input-token count, owned 
 research-review node; (7a) research iteration budget exhausted — iteration count and the configured
 cap, owned by the research router: the last permitted iteration gets no review call, so no
 research-iteration-reviewed event can carry the hand-off, and both numbers are needed to read the
-event without knowing the channel's configuration; (8) report generated — draft ordinal (1 for the
-first draft, incrementing per revision), duration, message count, report length in characters and in
-measured words, token usage when available including the cached-input-token count, owned by the
-report node; (8a) report reviewed — draft ordinal, the review's duration, the `outcome`
-(`deliver`/`revise`), the draft's measured word count, the configured ceiling, and the **number** of
-violations recorded against the draft, owned by the report-review node. That number counts one
-combined list — the app's own rule violations, then the blind review's, then the grounded review's
-items — because that list is what a revision acts on; (8a') report blind-reviewed and (8a'') report
-grounded-reviewed — one record per review call (see **faithful-relay**): draft ordinal, the call's
-duration, message count, the **number** of items the call returned, an `error` field naming the
-exception kind when the call failed and nothing when it succeeded, and token usage when available
-including the cached-input-token count, owned by the report-review node, which makes the two calls
-concurrently, so each logs its own duration. The violations themselves, the grounded review's items
-included, are LLM response text and SHALL NOT appear in these records or any other, at any level —
-they are carried to the user in a DIAL stage instead (see **report-composition**); (8b) report
-delivered without review — draft ordinal, the configured version budget, the draft's measured word
-count, owned by the report router: an exhausted budget makes no review call, so no report-reviewed
-event can carry it, and the router that decides the hand-off is where its research counterpart (7a)
-is owned too; (8c) report citations resolved — the number of distinct document ids the step
-requested, which is the documents cited where a pill can be drawn rather than every document the
-report names, the number of those the file-sharing tool returned a URL for, the number of those a
-publication title resolved for through the document-metadata resource, the number of distinct
-dataset ids the step requested and the number of those the list-datasets tool reported a usable page
-URL for, the number of distinct query ids the step requested and the number of those the turn
-captured as queries with an explorer link — a usable data explorer URL — the number of citations
-converted into annotations — which leaves out the annotations of References rows that became pills,
-since a row is not a citation — the number of citation markers left in the delivered text as
-written, the number of hyperlinks the step removed from the draft — links, images, autolinks and
-bare URLs counted together, since the same pass removes them all and a delivered report may reach a
-reader having had one taken out with no review record behind it — and the step's duration, owned by
-the citation step (see **report-citations**), and fired on every turn that delivers a report,
-including one that converted nothing. The titled count is bounded by the resolved count rather than
-by the requested one. The step asks the metadata resource about every cited document, so that read
-need not wait on the file-sharing call, and then counts only the titles of documents that resolved a
-URL — so what this count reports is titles actually shown on pills, rather than every title the
-answer carried. The two being equal is the ordinary case, and a gap between them is how a channel
-with incomplete metadata reads. The step is shared with the annotations demo completion, so the
-event fires there too; its resolved-document count means documents a URL was obtained for, by
+event without knowing the channel's configuration; (7b) added scope checked — duration, message
+count, whether the plan adds scope (`added`), and token usage when available including the
+cached-input-token count, owned by the report node, which makes the added-scope call once before the
+first draft (see **research-execution**); a failed call logs a WARNING instead (see "A failed
+added-scope call is one WARNING"); (8) report generated — draft ordinal (1 for the first draft,
+incrementing per revision), duration, message count, which counts the added-scope note when the
+writer received it, report length in characters and in measured words, token usage when available
+including the cached-input-token count, owned by the report node; (8a) report reviewed — draft
+ordinal, the review's duration, the `outcome` (`deliver`/`revise`), the draft's measured word count,
+the configured ceiling, and the **number** of violations recorded against the draft, owned by the
+report-review node. That number counts one combined list — the app's own rule violations, then the
+blind review's, then the grounded review's items — because that list is what a revision acts on;
+(8a') report blind-reviewed and (8a'') report grounded-reviewed — one record per review call (see
+**faithful-relay**): draft ordinal, the call's duration, message count, which counts the added-scope
+note when the call received it, the **number** of items the call returned, an `error` field naming
+the exception kind when the call failed and nothing when it succeeded, and token usage when
+available including the cached-input-token count, owned by the report-review node, which makes the
+two calls concurrently, so each logs its own duration. The violations themselves, the grounded
+review's items included, are LLM response text and SHALL NOT appear in these records or any other,
+at any level — they are carried to the user in a DIAL stage instead (see **report-composition**);
+(8b) report delivered without review — draft ordinal, the configured version budget, the draft's
+measured word count, owned by the report router: an exhausted budget makes no review call, so no
+report-reviewed event can carry it, and the router that decides the hand-off is where its research
+counterpart (7a) is owned too; (8c) report citations resolved — the number of distinct document ids
+the step requested, which is the documents cited where a pill can be drawn rather than every
+document the report names, the number of those the file-sharing tool returned a URL for, the number
+of those a publication title resolved for through the document-metadata resource, the number of
+distinct dataset ids the step requested and the number of those the list-datasets tool reported a
+usable page URL for, the number of distinct query ids the step requested and the number of those the
+turn captured as queries with an explorer link — a usable data explorer URL — the number of
+citations converted into annotations — which leaves out the annotations of References rows that
+became pills, since a row is not a citation — the number of citation markers left in the delivered
+text as written, the number of hyperlinks the step removed from the draft — links, images, autolinks
+and bare URLs counted together, since the same pass removes them all and a delivered report may
+reach a reader having had one taken out with no review record behind it — and the step's duration,
+owned by the citation step (see **report-citations**), and fired on every turn that delivers a
+report, including one that converted nothing. The titled count is bounded by the resolved count
+rather than by the requested one. The step asks the metadata resource about every cited document, so
+that read need not wait on the file-sharing call, and then counts only the titles of documents that
+resolved a URL — so what this count reports is titles actually shown on pills, rather than every
+title the answer carried. The two being equal is the ordinary case, and a gap between them is how a
+channel with incomplete metadata reads. The step is shared with the annotations demo completion, so
+the event fires there too; its resolved-document count means documents a URL was obtained for, by
 whatever means that caller uses, and its titled count means documents a title was obtained for, the
 demo taking each title from the caller's attachment rather than from the metadata resource; (9)
 request completed — outcome (`completed`/`failed`), total duration, and on failure the same
@@ -728,3 +733,25 @@ goes on and runs research.
 - **THEN** the logs SHALL hold one WARNING naming the reason `version_unsupported` and the version
   found, one INFO "snapshot discarded" record with the reason `version_unsupported`, and no ERROR
   record for it
+
+### Requirement: A failed added-scope call is one WARNING
+
+When the added-scope call fails or gives no answer within its time limit, the report node SHALL log
+one WARNING that names the failure kind, the call's duration and its message count, and the request
+SHALL go on without the added scope (see **research-execution**). The record SHALL NOT carry the
+exception's message, because a message can repeat model or tool content; the debug stage shows it
+instead. A call that answers SHALL be one INFO record, the added-scope-checked event of the INFO
+request skeleton, and never carries the answer's text. The duration of both records covers the model
+call alone.
+
+#### Scenario: A timed-out added-scope call
+
+- **WHEN** the added-scope call gives no answer within 30 seconds
+- **THEN** one WARNING SHALL carry `error=TimeoutError` and the duration, no ERROR SHALL be logged
+  for it, and the turn SHALL complete with its report
+
+#### Scenario: An answered added-scope call
+
+- **WHEN** the added-scope call answers that the plan adds scope
+- **THEN** one INFO record SHALL carry `added=True`, the duration and the token usage, and SHALL NOT
+  carry the answer

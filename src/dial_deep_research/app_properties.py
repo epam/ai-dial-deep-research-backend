@@ -759,8 +759,10 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
     ),
     ReportSection(
         name="Key Findings",
-        description="The direct answer to what the query asks for, whatever kind of ask it is,"
-        " such as a value, a trend, a comparison, a cause or a list. Open with the answer to the"
+        description="The direct answer to what the query in `<research_question>` asks for,"
+        " whatever kind of ask it is, such as a value, a trend, a comparison, a cause or a list."
+        " What only the approved plan asks for is not part of the answer. Give it in Additional"
+        " context, never in Key Findings. Open with the answer to the"
         " query in one to three sentences. After the opening, give the values and details behind"
         " the answer. When the answer needs no details, the section holds only the opening. When"
         " the query asks about more than one topic, give the details of each topic under a `###`"
@@ -774,7 +776,8 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
     ReportSection(
         name="Additional context",
         description="Context: content from the sources that the query does not ask for, but that"
-        " helps the reader read the answer. Say in one clause how each item bears on the answer."
+        " helps the reader read the answer. What only the approved plan asks for goes here. Say in"
+        " one clause how each item bears on the answer."
         " Do not give the answer here. Example: when the user asks only for a forecast, the"
         " scenario values are context. When the user asks only for scenarios, the baseline"
         " forecast is context."
@@ -861,11 +864,11 @@ class QualityRule(BaseModel):
         default=None,
         min_length=1,
         description="What the grounded review checks for this rule. It sees the draft and the"
-        " research findings, so a check may compare the report with its sources. It also reads the"
-        " client rules' writer parts as context, but is not shown the blind parts, so a check that"
-        " keeps content out of the report belongs in report_review_blind, where the rule on"
-        " removing excluded content and the check that every fact of the question is answered both"
-        " rely on it. Set at most one of report_review_blind and report_review_grounded.",
+        " research findings, so a check may compare the report with its sources. It also judges the"
+        " draft against the client rules' writer parts, but is not shown the blind parts, so a"
+        " check that keeps content out of the report belongs in report_review_blind, where the rule"
+        " on removing excluded content and the check that every fact of the question is answered"
+        " both rely on it. Set at most one of report_review_blind and report_review_grounded.",
     )
     forbidden_phrases: list[str] = Field(
         default_factory=list,

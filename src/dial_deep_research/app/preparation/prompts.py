@@ -1,10 +1,10 @@
 """Prompts, structured-output schemas, and agent-facing messages for the preparation flow.
 
-Holds the system prompts for the preparation agent and its two independent checks,
-the Pydantic response schemas those checks return (`QueryReviewResponse`,
-`PlanReviewResponse`), the result and gate-error messages the tools
+Holds the system prompts for the preparation agent and its two independent checks, the user
+messages of the two checks, the Pydantic response schemas those checks return
+(`QueryReviewResponse`, `PlanReviewResponse`), the result and gate-error messages the tools
 return to the agent, the note that follows a failed turn in the history, and the helpers that
-render the agent's and the query check's system prompts.
+render the agent's and the query check's system prompts and the query check's user message.
 """
 
 from __future__ import annotations
@@ -124,8 +124,10 @@ Once the query is clear, draft a short, concrete research plan. The plan does tw
   add a qualifier or a condition to it. Example: for "the unemployment rate of Spain", do not write
   "the youth unemployment rate", "the seasonally adjusted unemployment rate" or "the unemployment
   rate in years with complete data". A data source that the step names is not a qualifier.
-- The plan can add a step for related context that helps to answer the query. Add at most one such
-  step.
+  When the description of a data source uses a qualifier, such as "baseline", do not add it to a
+  requested item.
+- When related context helps to answer a topic of the query, the plan can ask for it. Ask for at
+  most one item of related context for each topic.
 - When the user asks to compare two values, do not assume that they come from one source. Exception:
   the user says that they come from one source.
 - A plan step names a data source by its name. It does not name a series, an indicator or a value
@@ -403,6 +405,19 @@ def render_query_review_system(*, today_date: str, data_sources: str) -> str:
     )
 
 
+QUERY_REVIEW_REQUEST = """\
+Conversation so far:
+{conversation}
+
+Current restatement of the request:
+{query}"""
+
+
+def render_query_review_request(*, conversation: str, query: str) -> str:
+    """The query check's user message: the rendered conversation, then the query to check."""
+    return QUERY_REVIEW_REQUEST.format(conversation=conversation or "(none yet)", query=query)
+
+
 class QueryReviewResponse(BaseModel):
     assessment: str = Field(
         description="Your step-by-step reasoning about the query before judging it: for each "
@@ -440,6 +455,13 @@ In `failure_reason`, give a short, user-facing summary of what blocks approval:
 if the recorded plan is stale, say the latest plan must be recorded first; if the
 user wants changes, summarize them. Leave `failure_reason` empty when the plan is approved.
 """
+
+PLAN_REVIEW_REQUEST = """\
+Recorded plan:
+{plan}
+
+Conversation:
+{conversation}"""
 
 
 class PlanReviewResponse(BaseModel):

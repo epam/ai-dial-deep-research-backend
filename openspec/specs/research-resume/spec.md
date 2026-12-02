@@ -370,6 +370,7 @@ SHALL be:
 | `reports` | Each draft, in order. |
 | `report_reviews` | One entry per report-review round: the draft number, the violations the app's own report rules found, the blind review's response and the grounded review's response. A review call that failed leaves its response absent, and a grounded review that answered with no text counts as failed. |
 | `report_revision_failed` | Whether the latest revision failed. |
+| `added_scope` | What the approved plan asks for beyond the query, as the added-scope call named it with the first draft; null when the plan adds no scope, when the call failed, or before the first draft. A record written before the call existed reads as null. |
 | The data-query records | The turn's data-query records, as one JSON-encoded string. |
 
 Values a node needs and the state does not hold SHALL be derived by that node on every run, so a

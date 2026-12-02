@@ -98,6 +98,7 @@ def _report_state(**overrides: Any) -> dict[str, Any]:
         "reports": [],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
     return {**state, **overrides}
 
@@ -112,6 +113,7 @@ def _make_report_node() -> Any:
         data_sources="The topics map.",
         glossary=None,
         emit_revision_failed_stage=lambda _outcome: None,
+        emit_added_scope_stage=lambda _outcome: None,
         emit_activity=lambda _title: None,
         source_kinds=BOTH_SOURCE_KINDS,
         client_rules=(),

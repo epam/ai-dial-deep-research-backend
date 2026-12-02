@@ -53,7 +53,7 @@ def render_first_instruction(query: str, steps: list[str]) -> str:
     """
     return (
         f"<research_question>\n{query}\n</research_question>\n\n"
-        f"Research plan for this iteration:\n<plan>\n{render_plan(steps)}\n</plan>\n\n"
+        f"The approved plan:\n<plan>\n{render_plan(steps)}\n</plan>\n\n"
         "Investigate every item using the tools, then call finish_iteration."
     )
 
@@ -257,7 +257,7 @@ REPORT_FORMAT_POLICY = GenericPolicy(
     headings={
         RuleStep.REPORT_WRITER: (
             "Report format",
-            "These rules say how the report presents figures, in every section.",
+            "This rule says how the report presents figures, in every section.",
         ),
         RuleStep.REPORT_REVIEW_BLIND: (
             "Report-format checks",
@@ -265,10 +265,11 @@ REPORT_FORMAT_POLICY = GenericPolicy(
         ),
         RuleStep.REPORT_REVIEW_GROUNDED: (
             "Report format, judged against the findings",
-            "Check the draft against the rule below, in every section.",
+            "This rule says how the report presents figures, in every section.",
         ),
     },
     rules=REPORT_FORMAT_RULES,
+    grounded_by_writer_parts=True,
 )
 
 # The rendering order. Source selection comes first because it defines the terms, such as value
@@ -394,15 +395,14 @@ def render_client_rules(client_rules: Sequence[QualityRule], step: RuleStep) -> 
 
 # The docstring and the field descriptions are sent to the model with the output schema, so they
 # are written for it. The assessment comes before the next steps: the model emits fields in schema
-# order, and the verdict is better once the reasoning is written.
+# order, and the verdict is better once the reasoning is written. The research record stores each
+# response whole, so a field added later needs a default: an older record without it would
+# otherwise fail validation and be discarded.
 class ResearchReview(BaseModel):
     """The review of the research findings: the assessment, then the next iteration's plan.
 
     An empty `next_steps` means every plan item is covered and no gap the rule sections of the
     instructions define is open, so research is complete.
-
-    The research record stores each response whole, so a field added later needs a default: an
-    older record without it would otherwise fail validation and be discarded.
     """
 
     assessment: str = Field(description="""\
@@ -849,11 +849,9 @@ are not Markdown links, and they are written exactly as specified there.
 
 ## Citations
 
-- **Cite the source for every fact** inline. There are two exceptions: a cell of a table that holds
-values from one source and cites that source in its title; and a cell of a table that combines
-sources, as the rule "Every current value, with its own source" says. There are
-{citation_form_count} citation forms, each for its own kind of source — use the form that matches
-where the fact came from:
+- **Cite the source for every fact** inline. The rule "Tables of one source" says how a table cites
+its values. There are {citation_form_count} citation forms, each for its own kind of source — use
+the form that matches where the fact came from:
   - **Documents** (from the document-search tools): `[doc <id>, page <ix>]`. A document is
   referenced by **two** values, both required: its document id, and the index of the page the
   fact was found on. A document-search tool tells you both, in whatever form that tool uses —
@@ -1003,7 +1001,9 @@ glossary term only when the glossary lists it as a term. A phrase found anywhere
 dataset description, a document or a data-query result, is not a glossary term, however much it
 reads like one: it is never presented as a glossary term, cited as `[glossary <term>]`, or asked for
 as a glossary term. A definition cited as a glossary definition comes from the glossary. A term the
-glossary does not list may be used freely, unless it names a concept that a glossary term names."""
+glossary does not list may be used freely, unless it names a concept that a glossary term names.
+A source's term names the concept of a glossary term only when both name exactly the same
+concept. When this is not certain, the report keeps the source's term."""
 
 _GLOSSARY_WRITER_RULE = """
 ## Glossary terms
@@ -1059,8 +1059,8 @@ def render_report_system_prompt(
 
 REPORT_REQUEST = """\
 Write the final report now for the research question below, covering the research question and
-every item of the approved plan, which is Plan 1, following the formatting and citation rules in
-your instructions.
+the approved plan, which is Plan 1, following the section, formatting and citation rules in your
+instructions.
 
 <research_question>
 {query}
@@ -1072,11 +1072,53 @@ your instructions.
 """
 
 
+# The added-scope call: it receives only the research query and the approved plan, and names what
+# the plan asks for beyond the query. Its answer is the only placement fact that the writer and both
+# report reviews do not derive themselves. It errs towards "None": a missed item can leave context
+# in the answer's section, while a requested item named here would move part of the answer out of
+# it.
+ADDED_SCOPE_SYSTEM_PROMPT = """\
+Compare the scope of the approved plan with the scope of the query.
+The scope is what to find and what to do with it.
+List each item of scope that the plan asks for and the query does not ask for.
+Name each item in the words of the plan.
+A plan step that splits the query, names a source, or restates a requested item adds no scope.
+A plan step that narrows or rewords a requested item adds no scope either.
+When a plan step asks for a requested item and for added scope, list only the added scope.
+Never list an item that the query asks for, also when the plan words it differently.
+When you are not sure that the query does not ask for an item, do not list the item.
+When the plan adds no scope, answer "None"."""
+
+ADDED_SCOPE_REQUEST = """\
+<research_question>
+{query}
+</research_question>
+
+<approved_plan>
+{plan}
+</approved_plan>
+"""
+
+# Appended after the request of the writer and of each report review, so that every call keeps
+# its cached prefix. It names no section: the section descriptions place what only the approved
+# plan asks for, and a deployment can name its sections otherwise.
+ADDED_SCOPE_NOTE = """\
+The approved plan asks for the scope below, and the research question does not ask for it.
+Findings on this scope go where the section descriptions put what only the approved plan asks
+for.
+
+<added_scope>
+{added_scope}
+</added_scope>
+"""
+
+
 REPORT_REVISION_REQUEST = """\
 The draft below was reviewed and needs revision. Apply each change listed below to the draft, and
 change nothing else:
 - When an item asks to add a value, add it with its citation where the item says.
 - When an item asks to correct or remove a passage, change only that passage.
+- When an item conflicts with a rule in your instructions, follow the rule.
 - Keep every other sentence, table row and citation of the draft as it is.
 Output the whole revised report, and only the report.
 
@@ -1094,9 +1136,29 @@ The draft to revise:
 </draft>
 """
 
+# How a review writes a violation, in the one wording both report reviews receive: the writer
+# applies each item as written, so an item that offers a choice or asks for what a rule forbids
+# leaves the writer to resolve the conflict.
+VIOLATION_ITEMS = """\
+## How to write a violation
+
+Write one item for each violation. Each item gives:
+- the name of the rule that the passage breaks;
+- the passage, quoted exactly;
+- what is wrong;
+- the one change that makes the passage meet the rule.
+
+Ask for the smallest change that keeps the values and the answer. Do not offer a choice of changes.
+Never ask to remove or move content that a rule requires. Never ask for content that a rule
+excludes. When an item asks to add values, name the section and the form that the rules
+require.
+"""
+
+
 BLIND_REVIEW_SYSTEM_PROMPT = """\
 You are the report check of a deep-research assistant. Today is {today_date}. You did not write
-the report; you judge it against a fixed set of rules and nothing else.
+the report. Judge it only against the writer's rules, with their terms and exceptions. You do not
+see the sources, so the checks below state these rules as far as the draft shows them.
 
 Check exactly these, together with the checks of every rule section below, the client-specific
 checks included, and report a violation for each rule the draft breaks:
@@ -1176,7 +1238,8 @@ without you.
 
 Approve the draft when the checks above hold. A draft that satisfies them is finished, even
 if you can imagine a better report.
-"""
+
+{violation_items}"""
 
 
 REPORT_REVIEW_REQUEST = """\
@@ -1215,8 +1278,8 @@ _GLOSSARY_CHECK = """
 8. **Glossary terms.**
    {rule}
    The glossary is the `Glossary terms:` part of the data sources below, together with the glossary
-   tool results below when there are any. Report each passage that names a glossary concept by
-   another word, naming the passage and the glossary term to use."""
+   tool results below when there are any. A passage that names a glossary concept by another word
+   is a violation."""
 
 _GLOSSARY_TOOL_RESULTS = """
 The glossary terms and definitions the research obtained with its own glossary tool calls, which
@@ -1247,6 +1310,7 @@ def render_blind_review_system_prompt(
     """
     return BLIND_REVIEW_SYSTEM_PROMPT.format(
         today_date=today_date,
+        violation_items=VIOLATION_ITEMS,
         # The continuation lines take the list item's indentation, like the check's own.
         calculation_definition=CALCULATION_DEFINITION.replace("\n", "\n   "),
         glossary_citation_format=_GLOSSARY_CITATION_FORMAT if glossary else "",
@@ -1269,21 +1333,21 @@ def render_blind_review_system_prompt(
     )
 
 
+# The docstring and the field description are sent to the model with the output schema. The
+# research record stores each response whole, so a field added later needs a default: an older
+# record without it would otherwise fail validation and be discarded.
 class ReportReview(BaseModel):
     """Report-review's verdict: the violations alone. An empty list is the approval.
 
     There is no separate approved flag: a draft the model considers fine to ship has nothing
     listed against it, so the list's emptiness is the verdict — a non-actionable remark on an
     otherwise-approved draft cannot be expressed, and forces a revision instead.
-
-    The research record stores each response whole, so a field added later needs a default: an
-    older record without it would otherwise fail validation and be discarded.
     """
 
     report_violations: list[str] = Field(
         default_factory=list,
-        description="One entry per rule the draft breaks: what is wrong and what to change."
-        " Empty means the draft satisfies every check and can be delivered as written.",
+        description="One entry per violation, written as the instructions say. Empty means the"
+        " draft satisfies every check and can be delivered as written.",
     )
 
 
@@ -1295,12 +1359,13 @@ You are part of a deep-research assistant. The messages that follow are the rese
 did for the question below: its instructions, every tool call and every tool result. The last
 messages say what to do with it."""
 
-# The source-selection and faithful-relay rules are given in their report-writer parts, as what
-# the report must do: their blind parts tell a reviewer who cannot see the sources what not to
-# judge, and this one sees them. The other policies' rules are given in their grounded parts.
+# The source-selection, faithful-relay and report-format rules are given in their report-writer
+# parts, as what the report must do: their blind parts tell a reviewer who cannot see the sources
+# what not to judge, and this one sees them. The other policies' rules are given in their grounded
+# parts.
 _GROUNDED_REVIEW_PROMPT = """\
 You are the report check of a deep-research assistant. Today is {today_date}. You did not write
-the report; you judge it against a fixed set of rules and nothing else.
+the report. Judge it only against the writer's rules below, with their terms and exceptions.
 
 Work claim by claim. Go through every sentence and table cell of the draft that states a figure, a
 forecast, a comparison, a cause or a characterisation of what a source found, and
@@ -1322,10 +1387,11 @@ Each rule below says what the report must do, or what counts as a violation. The
 transcript before these instructions is the findings: judge the draft against it, and report every
 passage that breaks a rule.
 
-Some rules ask the report to give a value or its context, such as both a dataset value and a
-publication value for one fact. When the findings hold such a value and the draft leaves it out,
-report it and ask for it to be added, unless a rule keeps that content out of the report. Never ask
-to add supporting context: the writer decides which supporting context to include.
+Report a value that the draft leaves out when both of these hold:
+- a rule requires the value;
+- the findings hold the value.
+When a client rule requires supporting context, ask for it. Do not ask for other supporting
+context. The writer chooses it.
 
 {generic_rules}## No calculation by research or the report
 
@@ -1370,13 +1436,14 @@ Other checks judge these.
 Approve the draft when the rules above hold. A draft that satisfies them is finished, even if you
 can imagine a better report.
 
+{violation_items}
+
 ## Your answer
 
 Answer with a numbered list, one item per violation. Start each item on a new line with its number,
 a full stop and a space, such as `1. `, with nothing before the number. Indent every further line of
-an item. Each item names the rule it breaks, quotes the passage exactly, says what the source says
-instead, and says what to change. A violation that the draft repeats in several places is one item
-that quotes every place. For example:
+an item. A violation that the draft repeats in several places is one item that quotes every place.
+For example:
 
 1. No conclusion that no source states: "Higher interest rates caused the slowdown." No source
    states a cause. The source says only that growth fell from 3.1% to 2.4%. Remove the cause.
@@ -1388,17 +1455,13 @@ Do not call any tool.
 """
 
 
-# The channel's client rules, as the writer reads them, given to the grounded review as context. The
-# grounded review asks for a missing value, and these rules are where a channel keeps content out of
-# the report and names its own terms; their checks stay with the reviews that their check parts
-# name, so the grounded review is told not to judge them.
+# The channel's client rules, as the writer reads them. The grounded review judges the draft against
+# them as against the generic writer parts: the writer's rules are the one standard of both reviews.
 _CLIENT_WRITER_RULES_CONTEXT = """## This deployment's writer rules
 
-The writer follows the rules below, which come from this deployment's configuration. They are
-context, not checks: do not report a passage under them, unless a client-specific check above names
-it. Use them to know which content the report must leave out and which terms it must use. Never ask
-for content that they keep out of the report. Where one of them is more specific than a rule
-above, follow it: do not report a passage that it requires, and do not ask to remove it.
+The writer follows the rules below, which come from this deployment's configuration. Judge the
+draft against them as against the rules above. Where one of them is more specific than a rule
+above, follow it.
 
 <client_writer_rules>
 {rules}
@@ -1408,7 +1471,7 @@ above, follow it: do not report a passage that it requires, and do not ask to re
 
 
 def render_client_writer_rules_context(client_rules: Sequence[QualityRule]) -> str:
-    """The client rules' writer parts as the grounded review's context, ending in a blank line.
+    """The client rules' writer parts as rules of the grounded review, ending in a blank line.
 
     Empty when no client rule has a writer part, so the section and its introduction are left out.
     """
@@ -1431,18 +1494,15 @@ def render_grounded_review_prompt(
     Built from the same rule texts the other steps receive, so a rule edit reaches all of them.
     `glossary` says whether the channel configures one, which adds the rules that need one.
     """
-    # Both reviews check the source-selection and faithful-relay rules on purpose: the blind review
-    # by their blind parts, this one by their writer parts. A failed review call does not fail the
-    # turn, so the blind review still checks a draft when this call fails. The blind parts also
-    # carry sentences whose only job is to stop a review from flagging a correct draft, and this
-    # review does not receive them. That is a known risk for the source-selection rules, which it
-    # judges by their writer parts alone: it may flag a draft whose tables give each value's period
-    # in a year column, a check met by a statement that the sources do not give the evidence, or a
-    # figure computed from values of different facts as two merged values. The blind parts of
-    # "Stated date and described period", "When to say that evidence is missing" and "Every current
-    # value, with its own source" say that these are correct.
+    # Both reviews check the source-selection, faithful-relay and report-format rules on purpose:
+    # the blind review by their blind parts, this one by their writer parts. A failed review call
+    # does not fail the turn, so the blind review still checks a draft when this call fails. A
+    # sentence that settles what such a rule means belongs in the policy's terms, which the writer
+    # and both reviews read, never in a blind part alone, which this review and the writer never
+    # see.
     return _GROUNDED_REVIEW_PROMPT.format(
         today_date=today_date,
+        violation_items=VIOLATION_ITEMS,
         generic_rules=render_generic_rules(
             RuleStep.REPORT_REVIEW_GROUNDED, source_kinds=source_kinds, glossary=glossary
         ),

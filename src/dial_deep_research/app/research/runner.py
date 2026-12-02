@@ -56,6 +56,7 @@ from dial_deep_research.app_properties import (
 )
 from dial_deep_research.utils.dial_annotations import send_annotations
 from dial_deep_research.utils.dial_stages import (
+    DialStageAddedScopeFormatter,
     DialStageReportFormatter,
     DialStageReportReviewFormatter,
     DialStageResearchReviewFormatter,
@@ -90,6 +91,7 @@ from .document_metadata import (
 from .file_sharing import FileSharingError, share_documents
 from .graph import build_research_graph
 from .nodes import (
+    AddedScopeOutcome,
     ReportBudgetExhausted,
     ReportReviewOutcome,
     ReportRevisionFailure,
@@ -431,6 +433,7 @@ class ResearchRunner:
             emit_research_budget_exhausted=self._emit_research_budget_exhausted_stage,
             emit_report_review_result_stage=self._emit_report_review_result_stage,
             emit_report_revision_failed=self._emit_report_revision_failed_stage,
+            emit_added_scope_stage=self._emit_added_scope_stage,
             emit_report_budget_exhausted=self._emit_report_budget_exhausted_stage,
             emit_activity=self._set_activity,
             entry=entry,
@@ -1286,6 +1289,18 @@ class ResearchRunner:
             max_words=outcome.max_words,
             length_exemptions=LENGTH_EXEMPTIONS,
             max_versions=outcome.max_versions,
+        )
+        emit_debug_stage(choice=self._choice, title=title, body=body)
+
+    def _emit_added_scope_stage(self, outcome: AddedScopeOutcome) -> None:
+        """Show what the added-scope call gave the writer and the reviews, or why it gave nothing."""
+        title = DialStageAddedScopeFormatter.format_title(
+            added_scope=outcome.added_scope,
+            error=outcome.error,
+            duration_seconds=outcome.duration_seconds,
+        )
+        body = DialStageAddedScopeFormatter.format_body(
+            added_scope=outcome.added_scope, error=outcome.error
         )
         emit_debug_stage(choice=self._choice, title=title, body=body)
 

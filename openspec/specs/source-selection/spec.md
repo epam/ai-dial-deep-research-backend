@@ -41,12 +41,15 @@ longer terms than another, as source selection gives the two research steps one 
 A policy MAY carry rules that apply only on a channel that configures a glossary. They SHALL be
 rendered only on such a channel.
 
-**Two policies are judged by both reviews.** The source-selection and faithful-relay rules set no
-grounded part. The grounded review SHALL judge the draft against their report-writer parts, rendered
-in its prompt as its part of those two policies, and neither policy's rules SHALL set a grounded
-part. Every other policy's rules reach the grounded review only through their grounded parts. The
-reasons both reviews check these two policies are given in **faithful-relay**, "The grounded review
-checks the draft against the sources".
+**Three policies are judged by both reviews.** The source-selection, faithful-relay and
+report-format rules set no grounded part. The grounded review SHALL judge the draft against their
+report-writer parts, rendered in its prompt as its part of those three policies, and a rule of these
+policies that sets a grounded part SHALL fail when the application starts. Every other policy's
+rules reach the grounded review only through their grounded parts. The reasons both reviews check
+the source-selection and faithful-relay policies are given in **faithful-relay**, "The grounded
+review checks the draft against the sources"; the report-format rule needs the findings because the
+place that each value comes from shows only there (see **report-composition**, "A table in the
+report gives the values of one source").
 
 The parts of one rule SHALL fit together: a step SHALL NOT be asked to check or to present what
 the earlier steps were not asked to produce, and no step SHALL be asked for what it cannot do.
@@ -273,7 +276,11 @@ The terms SHALL define the following, in this order:
     baseline scenario. For a period that has ended, the observed value is the exact match and a
     forecast is a near match, which the report gives only when no observed value exists. When the
     user asks for a forecast, the forecast is the exact match, and an observed value is at most a
-    near match.
+    near match. When the query and the approved plan ask for a forecast and name no scenario, the
+    baseline forecast is the exact match; when a baseline forecast exists, a value of another
+    scenario is supporting context, and when none exists, a value of another scenario is a near
+    match. When the query or the approved plan asks for scenarios, the value of each scenario that it
+    asks for is a requested fact.
 
   The query or the approved plan can name another part, such as who states a forecast. An
   institution's forecast and the consensus forecast are then two requested facts. When no one is
@@ -282,7 +289,8 @@ The terms SHALL define the following, in this order:
   first.
 - **Exact match**: a value with the same indicator, unit, scope, geography, period and scenario as
   the requested fact, and with the definition or basis that the query or the approved plan names.
-  A unit, a scenario, a definition or a basis that they do not name matches any value. A part that
+  A unit, a definition or a basis that they do not name matches any value; the term "Scenario" says
+  which scenario matches when they name none. A part that
   the source does not state also matches. Exception: when they ask for no forecast, a forecast for
   a period that has ended is a near match. Exception for the unit: when no source of one kind gives
   the requested fact in the named unit, a value of that kind that differs only in its unit is an
@@ -302,17 +310,20 @@ The terms SHALL define the following, in this order:
   series has the geography and the period that the query or the approved plan names.
 - **Near-match series**: a dataset series of the same indicator as a requested fact that is not a
   matching series, because a dimension differs or it has no value for the requested period. A
-  series of another indicator is not a near-match series.
+  series of another indicator is not a near-match series, and neither is a series that differs only
+  in its scenario: the term "Scenario" says what its values are.
 - **Value**: a figure, or a finding in words, that a source gives.
 - **Kind of source**: publications or datasets.
 - **Values for the same requested fact**: two values that match the same requested fact and agree
   with each other on all their parts, including a definition or basis that the query or the
-  approved plan names.
+  approved plan names. A figure that relates values for different requested facts, such as the
+  difference between two growth rates, merges no values.
 - **Stated date**: the date when the source gave the value. For a publication, it is the
   publication date in the document metadata, and an edition name, such as an issue number, is not
   a stated date. For a dataset value, it is the date of the dataset's last update.
 - **Described period**: the period that the value is about. A GDP forecast for 2027 that a source
-  gave in 2025 has the stated date 2025 and the described period 2027.
+  gave in 2025 has the stated date 2025 and the described period 2027. A year column or a row label
+  of a table gives the described period of each value in its row or column.
 - **Earlier value**: a value for the same requested fact that a current value supersedes. A value
   that a publication quotes as its own earlier value is an earlier value too.
 - **Value for another period**: a value with the same indicator, scope, geography and scenario as
@@ -384,12 +395,19 @@ the following.
 - **Research review:** a requested fact that research did not search for is a gap. A value for one
   requested fact never supersedes a value for another requested fact, so it does not close the gap
   of another.
-- **Report writer:** answers each requested fact that the query and the approved plan ask for. The
+- **Report writer:** gives each requested fact that the query and the approved plan ask for. The
   later plans of research review are not requested facts, because they are the retrieval steps
   that research took. The part of a plan item that says where or how to search is not a requested
-  fact either: the values that the search found answer the plan item. A value for one requested
-  fact never supersedes a value for another. When research found no value for a requested fact,
-  the writer follows rule 10.
+  fact either: the values that the search found are the values for the plan item. A value for one
+  requested fact never supersedes a value for another. When research found no value for a
+  requested fact, the writer follows rule 10.
+- **Blind review:** a fact that the research question or the approved plan asks for, and that the
+  draft neither gives nor declares unavailable, is a violation. A plan item that names a source is
+  given when its fact is given, from that source or from another. A fact that a rule excludes from
+  the report is the exception: leaving it out without comment is correct, and mentioning it is a
+  violation of the removal rule (see **prohibited-content**). The blind review judges this because
+  it sees the client rules that exclude content. A statement that the sources do not give an item
+  meets the check, as the faithful-relay term "Statement about the evidence" says.
 
 #### Scenario: Two forecasters give two requested facts
 
@@ -398,10 +416,34 @@ the following.
 - **THEN** the research agent SHALL search for the latest value of each forecast, and the report
   SHALL give both, also when they have different stated dates
 
+#### Scenario: An unanswered part of the question
+
+- **WHEN** the question asks for a forecast for two regions and the draft covers one region and says
+  nothing of the other
+- **THEN** the blind review SHALL report the missing region as a violation
+
+#### Scenario: An unanswered plan item
+
+- **WHEN** the approved plan has an item on import prices and the draft neither covers it nor says
+  that the sources do not give it
+- **THEN** the blind review SHALL report the plan item as a violation
+
+#### Scenario: A plan item naming a source is given from another
+
+- **WHEN** a plan item asks to search a named publication for a 2026 forecast, the publication
+  only repeats the dataset value, and the draft gives the dataset value
+- **THEN** the blind review SHALL NOT report the plan item
+
+#### Scenario: An excluded part of the question is left out
+
+- **WHEN** the question asks for the results of named companies, a client rule excludes company
+  results, and the draft leaves them out without comment
+- **THEN** the blind review SHALL NOT report the omission
+
 #### Scenario: A search instruction in the plan is not a requested fact
 
 - **WHEN** a plan item says "check the datasets for the 2025 unemployment rate of the euro area"
-- **THEN** the report SHALL answer the 2025 unemployment rate of the euro area with the values that
+- **THEN** the report SHALL give the 2025 unemployment rate of the euro area with the values that
   research found, and SHALL NOT treat the instruction to check the datasets as a fact to answer
 
 ### Requirement: Rule 2 — every current value is given with its own citation
@@ -420,13 +462,9 @@ step the following.
     included;
   - cites each value and does not name its source in the text, because the citation identifies the
     source. When one sentence or phrase gives values from two or more sources, it names the source
-    of each value. The title of a table of one source names that source;
+    of each value;
   - when two values are measured differently, gives the qualifying context of each value next to
     it;
-  - gives in one table the values of one source only, unless the query or the approved plan
-    explicitly asks to present the answer as a table. In such a table it makes clear which source
-    gives each value, preferably by a passage right before or right after the table that cites
-    each source, and otherwise by a citation in each cell;
   - gives a cause for a difference only when a source says that this cause explains the difference
     between these values. It does not write that the sources do not explain the difference, unless
     the query or the approved plan asks for the cause;
@@ -437,15 +475,16 @@ step the following.
     neither a near match that rule 9 requires or allows nor supporting context; or the query or the
     approved plan asks to omit it. Other policies can also remove content;
   - gives each value it keeps with its own citation, also when two values are the same figure, and
-    never puts two or more citations on one figure. A value in a table that a passage next to the
-    table attributes to its source, and a value in a table of one source that cites that source in
-    its title, are the exceptions.
+    never puts two or more citations on one figure. A value in a table is the exception: the
+    report-format rule "Tables of one source" says how a table cites its values and what a table
+    holds (see **report-composition**).
 - **Report review:** for each pair of values that the draft gives for the same requested fact, each
-  value has its own citation, with the same two table exceptions. The draft does not average the
+  value has its own citation, except a value in a table, whose citation the rule "Tables of one
+  source" checks. The draft does not average the
   two values, and does not give a range that includes them. One figure with two or more citations
   is a violation. Report review does not ask for a cause of the difference, unless the query or the
-  approved plan asks for it. A figure computed from values for different requested facts, such as
-  the difference between two growth rates, merges no values and is outside this check; report
+  approved plan asks for it. A figure computed from values for different requested facts merges no
+  values, as the term "Values for the same requested fact" says, and is outside this check; report
   review's "No calculation by research or the report" check covers it (see
   **report-composition**, "Reports contain no calculations").
 
@@ -491,7 +530,8 @@ step the following.
 
 - **WHEN** a dataset and a publication each give the 2025 unemployment rate, and the query does not
   ask for a table
-- **THEN** the report SHALL NOT put the two values in one table
+- **THEN** the report SHALL NOT put the two values in one table, as the rule "Tables of one source"
+  says
 
 ### Requirement: Rule 3 — the latest value is searched for in each kind of source
 
@@ -744,18 +784,18 @@ following.
   until research makes a reasonable attempt.
 - **Report writer:**
   - gives the described period of each value;
-  - does not write the stated date in the text, because the citation of each source shows it,
+  - does not write the stated date in a sentence, because the citation of each source shows it,
     unless the answer needs it, such as when the query or the approved plan asks how a value was
-    revised. The title of a table of one source may give the stated date of that source;
-  - when it writes a stated date in the text, takes it only from the metadata of the source: the
+    revised. The rule "Tables of one source" has the title of a table give the stated date of its
+    source;
+  - when it writes a stated date, takes it only from the metadata of the source: the
     publication date of a publication in the findings, or the last update of a dataset in the
     findings or the data sources. It never takes a date from the page text or a page image, and
     never infers one.
 - **Report review:** a value without its described period is a violation. Report review never asks
-  for the stated date of a value, because its citation shows it, and a stated date in the title of
-  a table of one source is not a violation. A year column or a row label in a table gives the
-  described period of each value in it, so report review does not ask to mark such values as
-  historical or actual.
+  for the stated date of a value, because its citation shows it. The term "Described period" says
+  that a year column or a row label of a table gives the described period of each value in its row
+  or column.
 
 #### Scenario: A forecast cited without a stated date in the text
 
@@ -822,8 +862,8 @@ step the following.
     differs from that fact is a violation. A value of the same series for another requested period
     that the series covers is not a violation, and neither is a named series that the draft
     describes and cites without giving a value from it. A series that differs only in its unit,
-    with the unit stated, and a forecast for a period that has ended, labelled as a forecast, are
-    not violations either.
+    with the unit stated, a series that differs only in its scenario, and a forecast for a period
+    that has ended, labelled as a forecast, are not violations either.
 
 #### Scenario: Nearer periods before a wider geography
 
@@ -879,9 +919,8 @@ the following.
     exception, and rule 9 decides when to give it;
   - when one source gives a requested fact, does not say that another source of the same kind does
     not give it.
-- **Report review:** when the draft says that the sources do not give an item, that statement
-  satisfies every check that asks for the item. A statement that names the datasets as sources that
-  do not give a requested fact is a violation, and a statement about all the sources together is
+- **Report review:** a statement that names the datasets as sources that do not give a requested
+  fact is a violation, and a statement about all the sources together is
   not. A statement of what a dataset gives for each part that differs, with the dataset cited, is
   the exception.
 
@@ -906,7 +945,9 @@ the following.
 #### Scenario: A statement that an item is missing satisfies the check
 
 - **WHEN** a draft says that the sources do not state which definition a value uses
-- **THEN** report review SHALL NOT report the missing definition as a violation
+- **THEN** report review SHALL NOT report the missing definition as a violation, because the
+  faithful-relay term "Statement about the evidence" says that such a statement meets each rule
+  that asks for the item
 
 ### Requirement: Source selection is verified by evals
 

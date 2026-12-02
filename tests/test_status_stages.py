@@ -364,6 +364,7 @@ async def test_the_report_node_names_its_work_before_calling_a_model(
         data_sources="The topics map.",
         glossary=None,
         emit_revision_failed_stage=lambda _outcome: None,
+        emit_added_scope_stage=lambda _outcome: None,
         emit_activity=seen.append,
     )
 

@@ -173,6 +173,7 @@ def _compile(
         emit_research_budget_exhausted=lambda _outcome: None,
         emit_report_review_result_stage=lambda _outcome: None,
         emit_report_revision_failed=lambda _outcome: None,
+        emit_added_scope_stage=lambda _outcome: None,
         emit_report_budget_exhausted=lambda _outcome: None,
         emit_activity=lambda _title: None,
         entry=entry,

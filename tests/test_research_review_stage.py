@@ -194,6 +194,7 @@ async def test_each_iteration_plan_is_counted_and_reaches_the_writer_numbered(
         data_sources="The topics map.",
         glossary=None,
         emit_revision_failed_stage=lambda _failure: None,
+        emit_added_scope_stage=lambda _outcome: None,
         emit_activity=lambda _title: None,
         source_kinds=BOTH_SOURCE_KINDS,
         client_rules=(),
@@ -359,6 +360,7 @@ async def _run_graph_with_the_cap_reached(
         ),
         emit_report_review_result_stage=lambda _outcome: order.append("report-review"),
         emit_report_revision_failed=lambda _outcome: order.append("revision-failed"),
+        emit_added_scope_stage=lambda _outcome: None,
         emit_report_budget_exhausted=lambda _outcome: order.append("report-budget-exhausted"),
         emit_activity=lambda title: order.append(f"activity:{title}"),
     )

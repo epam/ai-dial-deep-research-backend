@@ -790,12 +790,14 @@ form without it.
 
 Each plan step SHALL keep each requested item as the query states it: it SHALL NOT narrow the
 item, and it SHALL NOT add a qualifier or a condition to it. A data source that the step names is
-not a qualifier. The plan MAY add a step for related context that helps to answer the query, and
-SHALL add at most one such step.
+not a qualifier. When the description of a data source uses a qualifier, such as "baseline", a
+plan step SHALL NOT add it to a requested item. When related context helps to answer a topic of the
+query, the plan MAY ask for it, and SHALL ask for at most one item of related context for each
+topic.
 
 A step that narrows or qualifies a requested item makes research look for less than the query
-asks for, so Key Findings can miss the requested answer. Each step of related context adds content
-to Additional context and costs research time, so the plan keeps such steps to one.
+asks for, so Key Findings can miss the requested answer. Each item of related context adds content
+to Additional context and costs research time, so the plan keeps it to one item for each topic.
 
 #### Scenario: A plan step keeps the requested item as the query states it
 
@@ -803,10 +805,17 @@ to Additional context and costs research time, so the plan keeps such steps to o
 - **THEN** no plan step SHALL ask for "the youth unemployment rate", "the seasonally adjusted
   unemployment rate" or "the unemployment rate in years with complete data"
 
-#### Scenario: At most one step of related context
+#### Scenario: At most one item of related context for each topic
 
-- **WHEN** the plan adds a step for the main drivers of the unemployment rate as context
-- **THEN** the plan SHALL add no second step of context
+- **WHEN** the query asks about one topic, the unemployment rate of Spain, and the plan adds the
+  main drivers of the unemployment rate as context
+- **THEN** the plan SHALL add no second item of context for that topic
+
+#### Scenario: A qualifier from a data source description is not added
+
+- **WHEN** the query asks for the IMF forecast of euro-area GDP growth for 2026, and the description
+  of a dataset calls its forecasts "baseline"
+- **THEN** no plan step SHALL ask for "the baseline forecast" of euro-area GDP growth
 
 #### Scenario: Two forecasts to compare are two parts
 
