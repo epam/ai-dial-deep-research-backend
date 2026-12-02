@@ -19,12 +19,16 @@ from dial_deep_research.app.research.prompts import (
     ResearchReview,
     render_blind_review_system_prompt,
     render_client_rules,
+    render_first_instruction,
     render_policy,
     render_report_system_prompt,
     render_rules,
     render_source_kinds,
 )
-from dial_deep_research.app.research.source_selection import SOURCE_SELECTION_RULES
+from dial_deep_research.app.research.source_selection import (
+    SOURCE_SELECTION_RULES,
+    SOURCE_SELECTION_TERMS,
+)
 from dial_deep_research.app_properties import (
     DEFAULT_REPORT_STRUCTURE,
     QualityRule,
@@ -250,6 +254,7 @@ def _state() -> dict[str, Any]:
         "reports": ["## Overview\n\nA draft."],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
 
 
@@ -494,3 +499,28 @@ async def test_research_review_is_told_the_channels_kinds_of_source(
     await node(_state())  # type: ignore[arg-type]
 
     assert render_source_kinds({"dataset"}) in llm.calls[0][0].content
+
+
+def test_the_terms_settle_what_scenario_values_are() -> None:
+    terms = " ".join(SOURCE_SELECTION_TERMS.split())
+    assert (
+        "When the query and the approved plan ask for a forecast and name no scenario, the baseline"
+        " forecast is the exact match. When a baseline forecast exists, a value of another scenario"
+        " is supporting context. When no baseline forecast exists, a value of another scenario is a"
+        " near match." in terms
+    )
+    assert (
+        "When the query or the approved plan asks for scenarios, the value of each scenario that it"
+        " asks for is a requested fact." in terms
+    )
+    assert "A series that differs only in its scenario is not a near-match series." in terms
+
+
+def test_the_first_instruction_names_the_approved_plan() -> None:
+    instruction = render_first_instruction(query="q", steps=["step one"])
+    assert "The approved plan:\n<plan>\n1. step one\n</plan>" in instruction
+
+
+def test_the_review_schemas_carry_no_note_for_developers() -> None:
+    for schema in (ResearchReview, ReportReview):
+        assert "research record" not in schema.model_json_schema()["description"]

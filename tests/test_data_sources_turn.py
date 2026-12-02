@@ -215,6 +215,7 @@ def test_a_conversation_whose_research_failed_fetches_the_data_sources(
         reports=[],
         report_reviews=[],
         report_revision_failed=False,
+        added_scope=None,
         data_queries="{}",
     )
     # The preparation part as a failed research run saves it: approval and research-started

@@ -282,6 +282,7 @@ def _state(messages: list[Any] | None = None) -> dict[str, Any]:
         "reports": ["## Overview\n\nA draft."],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
 
 

@@ -97,6 +97,9 @@ class ResearchSnapshot(BaseModel):
     reports: list[str]
     report_reviews: list[ReportReviewRound]
     report_revision_failed: bool
+    added_scope: str | None = None
+    """A record written before the added-scope call existed has none; a resumed revision then
+    gets no added-scope note."""
     data_queries: str
     """The turn's data-query records as one JSON string (`encode_data_queries`). A client may
     rebuild a streamed answer with the DIAL SDK's chunk merge, which re-slots any list of objects
@@ -165,6 +168,7 @@ def _research_record(
         reports=channels["reports"],
         report_reviews=channels["report_reviews"],
         report_revision_failed=channels["report_revision_failed"],
+        added_scope=channels["added_scope"],
         data_queries=encode_data_queries(progress.data_queries),
     )
 

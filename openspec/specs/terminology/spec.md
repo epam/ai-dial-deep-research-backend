@@ -69,9 +69,10 @@ sure, the source's term SHALL stay, because a substitution can change the meanin
 
 - **Report writer:** keeps the source's term; uses no synonym that changes the meaning, such as
   "exports" for "net exports" or "unemployment" for "the unemployment rate"; uses one term for one
-  concept in all sections; uses a glossary term in place of a source's term only when both name
-  exactly the same concept, and keeps the source's term when not sure. The glossary sentence is
-  rendered only on a channel that configures a glossary.
+  concept in all sections. That a glossary term replaces a source's term only when both name
+  exactly the same concept, and that the source's term stays when this is not certain, is said by
+  the report-composition rule "Glossary terms", which the writer and the blind review receive on a
+  channel that configures a glossary (see **report-composition**).
 - **Grounded review:** a term used with another meaning than its source gives it, a synonym that
   changes the source's meaning, and two different terms for one concept are violations; the
   violation names the term and the source's term. One source's term used for a concept that

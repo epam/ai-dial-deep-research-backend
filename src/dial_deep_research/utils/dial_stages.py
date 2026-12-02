@@ -175,6 +175,44 @@ class DialStageReportFormatter:
         )
 
 
+class DialStageAddedScopeFormatter:
+    """Renders the added-scope call's answer, which the writer and both report reviews get, or
+    why they get none.
+
+    The answer belongs here and nowhere else: the logging-policy content allowlist keeps LLM
+    response text out of log records, so the logs carry only whether scope was added.
+    """
+
+    _PREFIX = "[ADDED SCOPE]"
+
+    @classmethod
+    def format_title(
+        cls, *, added_scope: str | None, error: str | None, duration_seconds: float
+    ) -> str:
+        if error is not None:
+            outcome, emoji = "failed", _ERROR_EMOJI
+        elif added_scope is None:
+            outcome, emoji = "the plan adds no scope", _RESULT_EMOJI
+        else:
+            outcome, emoji = "the plan adds scope", _RESULT_EMOJI
+        return f"{cls._PREFIX} {outcome} {emoji} ({duration_seconds:.2f}s)"
+
+    @classmethod
+    def format_body(cls, *, added_scope: str | None, error: str | None) -> str:
+        if error is not None:
+            return (
+                f"{_ERROR_EMOJI} **Error** the LLM added-scope call failed ({error}). The writer"
+                " and the report reviews get no added scope; the section descriptions alone place"
+                " the findings."
+            )
+        if added_scope is None:
+            return "The approved plan asks for nothing beyond the query, so no call gets a note."
+        return (
+            "The approved plan asks for this beyond the query. The writer of every draft and"
+            " both report reviews get it in a note:\n\n" + added_scope
+        )
+
+
 class ReviewTally(BaseModel):
     """How many of a report review's violations one check found, and how long its call took.
 

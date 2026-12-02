@@ -69,6 +69,9 @@ from dial_deep_research.utils.llm import (
 from .citation_lookups import CitationLookups
 from .middleware import ForceToolChoiceMiddleware
 from .prompts import (
+    ADDED_SCOPE_NOTE,
+    ADDED_SCOPE_REQUEST,
+    ADDED_SCOPE_SYSTEM_PROMPT,
     GROUNDED_REVIEW_SYSTEM_MESSAGE,
     REPORT_REQUEST,
     REPORT_REVIEW_REQUEST,
@@ -111,6 +114,38 @@ REPORT_ACTIVITY = "Writing the report"
 REPORT_REVIEW_ACTIVITY = "Reviewing the report"
 
 
+def render_research_agent_system_prompt(
+    *,
+    today_date: str,
+    client_name: str,
+    data_sources: str,
+    data_sources_instructions: str,
+    source_kinds: Collection[SourceKind],
+    client_rules: Sequence[QualityRule],
+    glossary: bool,
+) -> str:
+    """Research-agent's system prompt. `glossary` says whether the channel configures one, which
+    adds the generic rules that need a glossary."""
+    return RESEARCH_AGENT_SYSTEM_PROMPT.format(
+        today_date=today_date,
+        client_name=client_name,
+        data_sources=data_sources,
+        data_sources_instructions=data_sources_instructions,
+        generic_rules=render_generic_rules(
+            RuleStep.RESEARCH_AGENT, source_kinds=source_kinds, glossary=glossary
+        ),
+        client_rules=render_client_rules(client_rules, step=RuleStep.RESEARCH_AGENT),
+        # The two rules the status tool quotes back when it catches one being broken, so the
+        # correction repeats the instruction word for word. The prompt writes its other status
+        # rules itself.
+        rule_once_per_turn=RULE_ONCE_PER_TURN,
+        rule_never_alone=RULE_NEVER_ALONE,
+        verdict_retry_now=RetryVerdict.RETRY_NOW,
+        verdict_retry_later=RetryVerdict.RETRY_LATER,
+        verdict_will_not_help=RetryVerdict.WILL_NOT_HELP,
+    )
+
+
 def build_research_agent(
     tools: list[BaseTool],
     today_date: str,
@@ -133,23 +168,14 @@ def build_research_agent(
     return create_agent(
         model=get_chat_model(LLMModelConfig()),
         tools=tools,
-        system_prompt=RESEARCH_AGENT_SYSTEM_PROMPT.format(
+        system_prompt=render_research_agent_system_prompt(
             today_date=today_date,
             client_name=client_name,
             data_sources=data_sources,
             data_sources_instructions=data_sources_instructions,
-            generic_rules=render_generic_rules(
-                RuleStep.RESEARCH_AGENT, source_kinds=source_kinds, glossary=glossary is not None
-            ),
-            client_rules=render_client_rules(client_rules, step=RuleStep.RESEARCH_AGENT),
-            # The two rules the status tool quotes back when it catches one being broken, so the
-            # correction repeats the instruction word for word. The prompt writes its other status
-            # rules itself.
-            rule_once_per_turn=RULE_ONCE_PER_TURN,
-            rule_never_alone=RULE_NEVER_ALONE,
-            verdict_retry_now=RetryVerdict.RETRY_NOW,
-            verdict_retry_later=RetryVerdict.RETRY_LATER,
-            verdict_will_not_help=RetryVerdict.WILL_NOT_HELP,
+            source_kinds=source_kinds,
+            client_rules=client_rules,
+            glossary=glossary is not None,
         ),
         middleware=[
             *agent_logging_middleware("research-agent"),
@@ -337,6 +363,26 @@ class ResearchBudgetExhausted(BaseModel):
 ResearchBudgetExhaustedEmitter = Callable[[ResearchBudgetExhausted], None]
 
 
+def render_research_review_system_prompt(
+    *,
+    today_date: str,
+    data_sources: str,
+    source_kinds: Collection[SourceKind],
+    client_rules: Sequence[QualityRule],
+    glossary: bool,
+) -> str:
+    """Research-review's system prompt. `glossary` says whether the channel configures one, which
+    adds the generic rules that need a glossary."""
+    return RESEARCH_REVIEW_SYSTEM_PROMPT.format(
+        today_date=today_date,
+        data_sources=data_sources,
+        generic_rules=render_generic_rules(
+            RuleStep.RESEARCH_REVIEW, source_kinds=source_kinds, glossary=glossary
+        ),
+        client_rules=render_client_rules(client_rules, step=RuleStep.RESEARCH_REVIEW),
+    )
+
+
 def make_research_review_node(
     today_date: str,
     max_research_iterations: int,
@@ -353,13 +399,12 @@ def make_research_review_node(
     node is reached. It is here for the stage, which states the cap beside the iteration number.
     `glossary` is the channel's glossary configuration, which adds the generic rules that need one.
     """
-    system_prompt = RESEARCH_REVIEW_SYSTEM_PROMPT.format(
+    system_prompt = render_research_review_system_prompt(
         today_date=today_date,
         data_sources=data_sources,
-        generic_rules=render_generic_rules(
-            RuleStep.RESEARCH_REVIEW, source_kinds=source_kinds, glossary=glossary is not None
-        ),
-        client_rules=render_client_rules(client_rules, step=RuleStep.RESEARCH_REVIEW),
+        source_kinds=source_kinds,
+        client_rules=client_rules,
+        glossary=glossary is not None,
     )
 
     async def research_review(state: ResearchState) -> dict[str, Any]:
@@ -524,6 +569,83 @@ class ReportRevisionFailure(BaseModel):
 ReportRevisionFailureEmitter = Callable[[ReportRevisionFailure], None]
 
 
+def is_no_added_scope(answer: str) -> bool:
+    """Whether an added-scope answer says that the plan adds no scope: "None", in any Markdown."""
+    return answer.strip().strip("`*_\"' .").lower() == "none"
+
+
+# A call takes about 2 seconds and rarely more than 5; one that has not answered by then is hung.
+ADDED_SCOPE_TIMEOUT_SECONDS = 30.0
+
+
+class AddedScopeOutcome(BaseModel):
+    """What the added-scope call gave the turn: its answer, or the reason it gave none."""
+
+    added_scope: str | None
+    """The scope that the plan adds, as the call named it; `None` when it adds none or the call
+    failed."""
+    error: str | None = None
+    """Why the call gave no answer, for the debug stage; `None` when it answered."""
+    duration_seconds: float
+
+
+AddedScopeStageEmitter = Callable[[AddedScopeOutcome], None]
+
+
+async def added_scope_call(*, query: str, plan: list[str]) -> AddedScopeOutcome:
+    """Ask what the approved plan asks for and the query does not.
+
+    Never raises: a failed or timed-out call gives no added scope, so no call gets the note and the
+    section descriptions alone place the findings. The failure costs the placement help, never the
+    report.
+    """
+    messages: list[BaseMessage] = []
+    start = time.monotonic()
+    try:
+        llm = with_stream_drop_retry(
+            get_chat_model(LLMModelConfig(reasoning_effort=ReasoningEffortEnum.HIGH))
+        )
+        messages = [
+            SystemMessage(content=ADDED_SCOPE_SYSTEM_PROMPT),
+            HumanMessage(content=ADDED_SCOPE_REQUEST.format(query=query, plan=render_plan(plan))),
+        ]
+        # The logged duration covers the model call alone (logging policy, "LLM call logging").
+        start = time.monotonic()
+        response = await asyncio.wait_for(
+            llm.ainvoke(messages), timeout=ADDED_SCOPE_TIMEOUT_SECONDS
+        )
+        duration = time.monotonic() - start
+        text = extract_text_from_content(response.content).strip()
+    except Exception as exc:
+        duration = time.monotonic() - start
+        logger.warning(
+            "Added-scope call failed, the writer and the reviews get no added scope: "
+            "duration=%.1fs messages=%d error=%s",
+            duration,
+            len(messages),
+            type(exc).__name__,
+        )
+        if isinstance(exc, TimeoutError):
+            error = f"no answer within {ADDED_SCOPE_TIMEOUT_SECONDS:.0f} s"
+        else:
+            error = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+        return AddedScopeOutcome(added_scope=None, error=error, duration_seconds=duration)
+    added = None if not text or is_no_added_scope(text) else text
+    logger.info(
+        "Added scope: duration=%.1fs messages=%d added=%s tokens=%s",
+        duration,
+        len(messages),
+        added is not None,
+        format_token_usage(response.usage_metadata),
+    )
+    return AddedScopeOutcome(added_scope=added, duration_seconds=duration)
+
+
+def added_scope_note(added_scope: str | None) -> str | None:
+    """The note on the added scope that the writer and each report review get, or `None`."""
+    return None if added_scope is None else ADDED_SCOPE_NOTE.format(added_scope=added_scope)
+
+
 def make_report_node(
     today_date: str,
     sections: Sequence[ReportSection],
@@ -533,6 +655,7 @@ def make_report_node(
     data_sources: str,
     glossary: GlossaryTools | None,
     emit_revision_failed_stage: ReportRevisionFailureEmitter,
+    emit_added_scope_stage: AddedScopeStageEmitter,
     emit_activity: ActivityEmitter,
     source_kinds: Collection[SourceKind],
     client_rules: Sequence[QualityRule],
@@ -565,6 +688,15 @@ def make_report_node(
             get_chat_model(LLMModelConfig(reasoning_effort=ReasoningEffortEnum.MEDIUM))
         )
         previous_draft = latest_draft(state)
+        # The first draft asks the added-scope call once; every revision reuses its answer.
+        if previous_draft is None:
+            outcome = await added_scope_call(
+                query=state["research_query"], plan=state["approved_plan"]
+            )
+            emit_added_scope_stage(outcome)
+            added_scope = outcome.added_scope
+        else:
+            added_scope = state["added_scope"]
         report_messages: list[BaseMessage] = [
             SystemMessage(content=system_prompt),
             *_strip_status_calls(state["research_agent_messages"]),
@@ -574,6 +706,10 @@ def make_report_node(
                 )
             ),
         ]
+        note = added_scope_note(added_scope)
+        if note is not None:
+            # After the first draft's request, so the cached prefix of every draft holds.
+            report_messages.append(HumanMessage(content=note))
         if previous_draft is not None:
             # Appended after the first draft's request, never inserted before the transcript,
             # so the byte prefix holds and the provider's prompt cache can serve it.
@@ -633,16 +769,24 @@ def make_report_node(
         # No `AIMessage` into `research_agent_messages`: drafts stay out of the transcript, so a
         # rejected one is never re-sent to a model. Every draft is kept in `reports`, which the
         # research record persists; the runner delivers the last one.
-        return {"reports": [*state["reports"], text]}
+        update: dict[str, Any] = {"reports": [*state["reports"], text]}
+        if previous_draft is None:
+            update["added_scope"] = added_scope
+        return update
 
     return report
 
 
 def grounded_review_messages(
-    *, transcript: Sequence[BaseMessage], instructions: str, request: str
+    *,
+    transcript: Sequence[BaseMessage],
+    instructions: str,
+    request: str,
+    added_scope_note: str | None = None,
 ) -> list[BaseMessage]:
     """The grounded review's messages: a neutral system message, the transcript, then the
-    instructions and the review request as two more system messages.
+    instructions, the review request and, when the plan adds scope, the added-scope note, each as
+    one more system message.
 
     `transcript` is the research transcript as the report writer receives it. The instructions
     follow it so that the rules stand next to the draft they are applied to; they are fixed for the
@@ -653,12 +797,15 @@ def grounded_review_messages(
     open with the research agent's system prompt to reuse that call's cache, chiefly because it
     runs at another reasoning effort; the faithful-relay spec lists the premises.
     """
-    return [
+    messages: list[BaseMessage] = [
         SystemMessage(content=GROUNDED_REVIEW_SYSTEM_MESSAGE),
         *transcript,
         SystemMessage(content=instructions),
         SystemMessage(content=request),
     ]
+    if added_scope_note is not None:
+        messages.append(SystemMessage(content=added_scope_note))
+    return messages
 
 
 _NUMBERED_ITEM = re.compile(r"^(\d+)[.)]\s+")
@@ -820,14 +967,18 @@ def make_report_review_node(
             plan=render_plan(state["approved_plan"]),
             draft=draft,
         )
-        blind_messages = [
+        note = added_scope_note(state["added_scope"])
+        blind_messages: list[BaseMessage] = [
             SystemMessage(content=system_prompt),
             HumanMessage(content=review_request),
         ]
+        if note is not None:
+            blind_messages.append(HumanMessage(content=note))
         grounded_messages = grounded_review_messages(
             transcript=_strip_status_calls(state["research_agent_messages"]),
             instructions=grounded_review_instructions,
             request=review_request,
+            added_scope_note=note,
         )
 
         async def blind_review_call() -> tuple[ReportReview | None, str | None, float]:

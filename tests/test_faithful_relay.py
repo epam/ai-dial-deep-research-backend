@@ -292,8 +292,11 @@ def test_a_plan_step_keeps_the_requested_item_and_related_context_is_at_most_one
     assert "A plan step keeps each requested item as the query states it." in prompt
     assert "Do not narrow the item, and do not add a qualifier or a condition to it." in prompt
     assert "A data source that the step names is not a qualifier." in prompt
-    assert "The plan can add a step for related context that helps to answer the query." in prompt
-    assert "Add at most one such step." in prompt
+    assert (
+        "When related context helps to answer a topic of the query, the plan can ask for it."
+        in prompt
+    )
+    assert "Ask for at most one item of related context for each topic." in prompt
 
 
 def test_the_report_writes_every_figure_as_its_source_gives_it() -> None:
@@ -338,10 +341,11 @@ def test_the_default_sections_ask_for_no_inference() -> None:
     assert "bottom line" not in descriptions
 
 
-def test_source_selection_leaves_a_computed_figure_out_of_its_merge_check() -> None:
-    other_sources = next(r for r in SOURCE_SELECTION_RULES if r.name.startswith("Every current"))
-    assert "merges no values. This check does not cover it." in _words(
-        other_sources.report_review_blind or ""
+def test_the_terms_say_that_a_figure_relating_two_requested_facts_merges_no_values() -> None:
+    # The terms reach the writer and both reviews, so all three read the sentence that settles it.
+    assert (
+        "A figure that relates values for different requested facts, such as the difference between"
+        " two growth rates, merges no values." in _words(SOURCE_SELECTION_TERMS)
     )
 
 
@@ -411,7 +415,10 @@ def test_the_check_carries_the_grounded_parts_and_the_client_grounded_parts() ->
 def test_the_check_judges_which_term_the_report_uses() -> None:
     text = _words(_check_prompt())
     assert "which of two terms with the same meaning the report uses for a concept" not in text
-    assert "When the findings hold such a value and the draft leaves it out, report it" in text
+    assert (
+        "Report a value that the draft leaves out when both of these hold: - a rule requires the"
+        " value; - the findings hold the value." in text
+    )
     assert "you are not shown" not in text
 
 
@@ -591,6 +598,7 @@ async def _review(
         "reports": [draft],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
     await node(state)  # type: ignore[arg-type]
     (outcome,) = outcomes

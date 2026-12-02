@@ -407,7 +407,9 @@ The report node SHALL be an LLM call (with no tools) that writes the report from
 query, the iteration plans, and the accumulated tool messages, following the citation rules
 below and the composition rules of the **report-composition** capability. The same node writes
 the first draft and each subsequent revision; on a revision it SHALL also receive the review's
-instructions and the draft they refer to.
+instructions and the draft they refer to. Before the first draft it SHALL ask the added-scope call
+what the approved plan asks for beyond the query (see "The report node asks once what the approved
+plan adds beyond the query").
 
 Citations SHALL use inline `[doc <id>, page <ix>]` for document-sourced facts,
 `[data_query <id>]` for facts drawn from a data query, and `[dataset <urn>]` for statements about a
@@ -463,10 +465,9 @@ from the shape of a marker which values belong in it, and a writer that puts a d
 name where its URN belongs, or omits a page from a document citation, produces a citation that
 parses into nothing and silently loses its pill.
 
-**Every fact SHALL be cited inline, with two exceptions.** The instructions SHALL name both: a cell
-of a table that holds values from one source and cites that source in its title, and a cell of a
-table that combines sources, as the source-selection rule "Every current value, with its own
-source" says. The instructions SHALL also say that the report carries no footnotes and no numbered
+**Every fact SHALL be cited inline, except a cell of a table.** The instructions SHALL say that the
+report-format rule "Tables of one source" says how a table cites its values (see
+**report-composition**). The instructions SHALL also say that the report carries no footnotes and no numbered
 references, such as `[1]`, and that a single figure carries one citation. A list of several
 brackets is for a statement that draws on several sources.
 
@@ -592,12 +593,12 @@ that row's name exactly as it loses the source's inline citations.
   the turn produced that statement
 - **THEN** the writer's instructions SHALL allow citing it as `[dataset IMF:WEO(1.0.0)]`
 
-#### Scenario: A one-source table cites its source in its title
+#### Scenario: A table cites its values as the table rule says
 
 - **WHEN** the report writer's citation instructions are read
-- **THEN** they SHALL exempt from the inline citation a cell of a table that holds values from one
-  source and cites that source in its title, SHALL forbid footnotes and numbered references, and
-  SHALL say that a single figure carries one citation
+- **THEN** they SHALL say that the rule "Tables of one source" says how a table cites its values,
+  SHALL forbid footnotes and numbered references, and SHALL say that a single figure carries one
+  citation
 
 #### Scenario: A candidate dataset's query is never cited
 
@@ -663,8 +664,8 @@ summarization.
 
 ### Requirement: Every research LLM call's inputs and outputs are specified
 
-The research graph makes five kinds of LLM call: one per node, and a second one in the
-report-review node. Each one's inputs SHALL be exactly what is listed here — nothing else reaches
+The research graph makes six kinds of LLM call: one per node, a second one in the report-review
+node, and the added-scope call that the report node makes once before the first draft. Each one's inputs SHALL be exactly what is listed here — nothing else reaches
 a model, and adding an input SHALL require updating this requirement. Where a call deliberately
 omits something another call receives, the omission
 is part of the contract, not an accident of implementation.
@@ -753,8 +754,8 @@ receives the failed-turn note or the preparation agent messages of any turn.
   call has no tools.
 - System prompt, additionally: the report-writer part of every generic quality rule, in one block
   per policy — source selection, opened by the statement of the kinds of source the channel's
-  configured servers give it, then faithful relay, terminology, language and style, and removal,
-  each where it has a
+  configured servers give it, then faithful relay, terminology, language and style, removal and
+  report format, each where it has a
   report-writer part — and, when a
   rule of the channel's `prompts.client_rules` has a report-writer part, those parts in a
   `<client_rules>` block after them (see **source-selection**).
@@ -762,12 +763,17 @@ receives the failed-turn note or the preparation agent messages of any turn.
   the image budget) with the `update_status` calls and their acknowledgements removed, then the
   report request. The report request carries the aligned query and the plans pursued, rendered as
   for research-review, with Plan 1 headed as the approved plan. It asks for a report that covers
-  the research question and every item of the approved plan, which it names as Plan 1. Removal is
-  deterministic, so successive report calls in a run still share a byte prefix (see
-  **prompt-caching**).
+  the research question and the approved plan, which it names as Plan 1, following the section,
+  formatting and citation rules of the instructions. Removal is deterministic, so successive report
+  calls in a run still share a byte prefix (see **prompt-caching**).
+- When the added-scope call named scope that the plan adds (call 6), additionally: the added-scope
+  note, a human message right after the report request on every draft, so every draft keeps the
+  first draft's prefix. It carries that answer in an `<added_scope>` block and says that the
+  findings on this scope go where the section descriptions put what only the approved plan asks
+  for. It names no section. On "None" or a failed call there is no note.
 - **The status announcements are NOT included**: what research told the user it was doing is not
   evidence, and SHALL NOT reach the model that writes the report.
-- On a revision, additionally: the draft being revised (the latest of the state's `reports`), the
+- On a revision, additionally, after the added-scope note when there is one: the draft being revised (the latest of the state's `reports`), the
   revision instruction, and the draft's measured word count alongside the ceiling. The node builds
   the instruction from the latest report-review round only: its rule violations, then the blind
   review's violations, then the grounded review's items; a review call that failed contributes
@@ -796,10 +802,13 @@ receives the failed-turn note or the preparation agent messages of any turn.
   marked as an error is left out. The block is absent when there is no such result. This is the one
   kind of tool result this call receives: it is the glossary the check judges against when the
   app's own fetch missed terms or definitions.
+- System prompt, additionally: that the blind review judges the draft only against the writer's
+  rules, with their terms and exceptions, and the instruction on how to write a violation that both
+  reviews receive (see **report-composition**).
 - System prompt, additionally: the blind-review part of every generic quality rule, as checks
   beside the numbered ones, in one block per policy — source selection, opened by the statement of
   the kinds of source the channel's configured servers give it, then faithful relay, language and
-  style, and removal, each where it has a blind-review
+  style, removal and report format, each where it has a blind-review
   part — and, when a
   rule of the channel's `prompts.client_rules` has a
   blind-review part, those parts in a `<client_rules>` block after them (see
@@ -810,8 +819,10 @@ receives the failed-turn note or the preparation agent messages of any turn.
   configured report structure with each section's description, the protected sections, the aligned
   research question, and **the approved preparation plan only** — the plan list's first entry,
   since later entries are authored by research-review rather than the user and cannot carry a
-  user's formatting instruction. The draft comes **last**, being the only part that differs between
-  the calls of one run.
+  user's formatting instruction. The draft comes **last** in that message, being the only part that
+  differs between the calls of one run.
+- When the added-scope call named scope, additionally: the added-scope note as one more human
+  message after the review request.
 - **Neither the measured word count nor the ceiling is included**, and the message tells this call
   that the app checks the headings, the length, the hyperlinks and the emojis itself. None of the
   four is
@@ -844,18 +855,23 @@ receives the failed-turn note or the preparation agent messages of any turn.
   instruction to compare every claim with the source passage it relays, the generic policy blocks
   — source selection, opened by the statement of the kinds of source the channel's configured
   servers give it, with its terms and its rules' **report-writer** parts; faithful relay, with its
-  terms and its rules' **report-writer** parts; and terminology and language and style with their
-  rules' **grounded-review** parts — then call 3's "No calculation by research or the report"
+  terms and its rules' **report-writer** parts; terminology and language and style with their
+  rules' **grounded-review** parts; and report format with its rule's **report-writer** part — then
+  call 3's "No calculation by research or the report"
   section, then, when a rule of the channel's `prompts.client_rules` has a grounded-review part,
   those parts in a
-  `<client_rules>` block, then, when a client rule has a report-writer part, those parts as context
-  it does not check, in a `<client_writer_rules>` block, then the turn's data-sources string in a
-  `<data_sources>` block, the
-  statement that the transcript is the findings, what is not its job, and the answer format: one
-  item per violation, in the numbered layout its answer is read by, with an example.
+  `<client_rules>` block, then, when a client rule has a report-writer part, those parts as rules it
+  judges the draft against, in a `<client_writer_rules>` block, then the turn's data-sources string
+  in a `<data_sources>` block, the
+  statement that the transcript is the findings, what is not its job, the instruction on how to
+  write a violation that both reviews receive, and the answer format: one item per violation, in
+  the numbered layout its answer is read by, with an example.
 - Then a system message with the review request call 4 receives: the configured report
   structure with each section's description, the protected sections, the aligned research
-  question, the approved preparation plan only, and the draft, last.
+  question, the approved preparation plan only, and the draft, last in that message.
+- Then, when the added-scope call named scope, a system message with the added-scope note. A
+  trailing system message does not end a cacheable prompt, so the rounds of a turn still share the
+  prefix up to the transcript (see **faithful-relay**).
 - **Not included:** the client rules' research and blind parts, call 4's numbered checks, the
   glossary rule and the glossary tool results apart from what the transcript carries, the
   blind-review parts of any rule, the measured word count and the ceiling, and the drafts before
@@ -866,6 +882,28 @@ receives the failed-turn note or the preparation agent messages of any turn.
 - Tools bound: none. No output schema.
 - Output: free text, read as a numbered list of violations; `No violations.` adds none. The answer
   is saved whole, as the grounded review of the round's entry in the state's `report_reviews`.
+
+**6. added scope** (one call per research run, in the report node, before the first draft)
+
+- System prompt: the added-scope instruction, a fixed text with no date, no data sources and no
+  rule. It defines scope as what to find and what to do with it, and asks for each item of scope
+  that the approved plan asks for and the query does not, named in the words of the plan. A plan
+  step that splits the query, names a source, or restates, narrows or rewords a requested item adds
+  no scope; of a step that asks for a requested item and for added scope, only the added scope is
+  listed; an item that the query asks for in other words is never listed; an item that the call is
+  not sure the query does not ask for is not listed; when the plan adds no scope, the answer is
+  "None".
+- Messages: one human message with the aligned research query in a `<research_question>` block
+  and the approved plan, rendered as a numbered list, in an `<approved_plan>` block.
+- **Not included:** the transcript, the findings, the images, the data-sources string, the plans
+  of research review, the drafts and every quality rule. The call judges only the query against the
+  plan.
+- Model: the default chat model with reasoning effort `high`, because telling an item that the
+  query asks for in other words from added scope needs the call to weigh each plan step against
+  the query.
+- Tools bound: none. No output schema. The call SHALL give up after 30 seconds.
+- Output: free text. An answer that is "None", in any Markdown, or empty, is no added scope; any
+  other answer is the added scope, as written. The answer is saved in the state's `added_scope`.
 
 #### Scenario: research-review judges coverage without the images
 
@@ -901,7 +939,28 @@ receives the failed-turn note or the preparation agent messages of any turn.
 - **WHEN** research-review returned next steps once, and the report call then runs
 - **THEN** research-review's second call and the report request SHALL each list the plans as
   `Plan 1 (the approved plan):` followed by `Plan 2:`, and the report request SHALL ask the writer
-  to cover the research question and every item of Plan 1
+  to cover the research question and the approved plan, which it names as Plan 1
+
+#### Scenario: The added-scope call sees only the query and the approved plan
+
+- **WHEN** the report node writes the first draft after two research iterations
+- **THEN** the added-scope call's only human message SHALL carry the research query in
+  `<research_question>` and the approved plan in `<approved_plan>`, and SHALL carry no transcript
+  message, image, data-sources string or plan of research review
+
+#### Scenario: The added-scope note comes after each call's request
+
+- **WHEN** the added-scope call named "the country's unemployment forecast", and the report node
+  writes draft 2 after a review
+- **THEN** the writer's messages SHALL be the system prompt, the transcript, the report request,
+  the added-scope note and the revision request, in that order; the blind review's messages SHALL
+  end with the review request and then the note; and the grounded review's SHALL end with the
+  instructions, the review request and the note, each a system message
+
+#### Scenario: No note when the plan adds no scope
+
+- **WHEN** the added-scope call answers "None"
+- **THEN** neither the writer nor either review SHALL receive an added-scope note
 
 #### Scenario: The report call reasons at medium effort
 
@@ -1057,3 +1116,53 @@ Neither node SHALL be told to abandon the iteration because a tool failed.
 
 - **WHEN** one of several tool calls in an iteration fails and is relayed as an error result
 - **THEN** research-agent SHALL continue the iteration and SHALL still end it by calling `finish_iteration`
+
+### Requirement: The report node asks once what the approved plan adds beyond the query
+
+The approved plan can ask for related context that the query does not ask for (see
+**clarification-and-plan-alignment**), and the section descriptions put what only the approved plan
+asks for outside the answer's section (see **report-composition**). The writer and both report
+reviews would each have to tell that scope apart from the query on their own, and a draft can
+then give context as the answer. So before the first draft the report node SHALL make one
+**added-scope call** (call 6 of "Every research LLM call's inputs and outputs are specified") over
+the query and the approved plan, and SHALL give its answer to the writer of every draft and to
+both reviews of every round, in the added-scope note after each call's request.
+
+The call SHALL err towards "None". A scope item that it misses can leave context in the answer's
+section; a requested item that it names would move part of the answer out of it, which is the
+worse error.
+
+**A failed call SHALL NOT fail the report.** When the call raises, or gives no answer within 30
+seconds, the node SHALL treat it as no added scope: no call gets the note, and the section
+descriptions alone place the findings. The failure SHALL be logged as one WARNING naming the
+failure kind (see **logging-policy**), and the debug stage of the call SHALL show the error.
+
+The answer SHALL be stored in the research state's `added_scope` channel with the first draft.
+Revisions SHALL reuse it and SHALL NOT call again; a run resumed from a research record SHALL reuse
+the stored answer (see **research-resume**). The note SHALL name no section, because a deployment
+can configure sections of its own: it points to the section descriptions, which place what only the
+approved plan asks for.
+
+#### Scenario: A plan that adds context
+
+- **WHEN** the query asks for the `IMF:WEO` forecast of a country's GDP growth, and the approved plan
+  also has a step on the country's unemployment forecast
+- **THEN** the added-scope call SHALL name the unemployment forecast, and the writer and both reviews
+  SHALL receive that answer in the note
+
+#### Scenario: A failed added-scope call
+
+- **WHEN** the added-scope call raises an error before the first draft
+- **THEN** the first draft SHALL be written without a note, one WARNING SHALL name the failure kind,
+  the debug stage SHALL show the error, and the turn SHALL deliver its report as usual
+
+#### Scenario: A hung added-scope call
+
+- **WHEN** the added-scope call has not answered after 30 seconds
+- **THEN** the node SHALL stop waiting, treat it as no added scope, and write the first draft
+
+#### Scenario: A revision reuses the answer
+
+- **WHEN** the report node writes draft 2
+- **THEN** it SHALL NOT make the added-scope call again, and SHALL give the writer the note of the
+  stored answer
