@@ -34,15 +34,19 @@ The writer SHALL also be told to keep each sub-heading short, a few words. It SH
 table's title is not a sub-heading, and that it writes a table's title in the line above the table.
 The app checks the heading levels only. It checks neither of these two rules.
 
-A section's configured **description is the single home for that section's rules**. Everything
-about what the section contains — its purpose, what to put in it, how to render it, any table
-columns it carries — SHALL live in that description and SHALL be passed verbatim to both the
-report writer and the review step. No prompt, model, or spec SHALL carry per-section content
-instructions of its own, so there is exactly one place to change a section's behavior and exactly
-one place a reader has to look. The one exception is the source-selection rules, which name the
-default Overview section (see **source-selection**). A references section is the exception that proves it: nothing about
-its content is instructions to anyone, so its description carries the text the section itself
-shows when the report cited no source (see **application-config-schema**).
+A section's configured **description is the single home for that section's rules**. Everything about
+what the section contains — its purpose, what to put in it, how to render it, any table columns it
+carries — SHALL live in that description and SHALL be passed verbatim to both the report writer and
+the review step. No prompt, model, or spec SHALL carry per-section content instructions of its own,
+so there is exactly one place to change a section's behavior and exactly one place a reader has to
+look. There are two exceptions: the source-selection rules, which name the default Overview section
+(see **source-selection**), and the report-format rule "Tables of one source", which says that a
+table in Key Findings holds only values for what the query asks for (see "A table in the report
+gives the values of one source"). Both exceptions rest on the assumption that a report has the
+default Overview, Key Findings and Additional context sections; the app does not check that a
+configured structure has them. A references section is the exception that proves it: nothing about
+its content is instructions to anyone, so its description carries the text the section itself shows
+when the report cited no source (see **application-config-schema**).
 
 Report-wide rules are not section rules and stay out of the descriptions: the word ceiling, the
 prohibited meta-annotations, and the inline citation format (which applies to every section's
@@ -57,20 +61,22 @@ any configured structure: the application appends it to every report after the l
 
 The default sections' own rules live in their descriptions (see **application-config-schema**). In
 short: the Overview states the question as research understood it and the kinds of source that
-research covered, and it does not give the answer. Key Findings gives the direct answer to what
-the query asks for, whatever kind of ask it is, and the nearest answer when the sources give no
-exact one. Key Findings opens with the answer to the query in one to three sentences, then gives
-the values and details behind the answer; when the answer needs no details, the section holds only
-the opening. When the query asks about more than one topic, the details of each topic go under a
-`###` sub-heading of their own. Key Findings gives no context.
-Additional context gives the content from the sources that the query does not ask for, but that
-helps the reader read the answer, and it does not give the answer. Scope that the approved plan
-adds beyond the query is such content. No defined term of the source-selection rules decides
-which section an item goes to. When the user asks only for a forecast, the baseline forecast is the
-answer and the scenario values are context; when the user asks only for scenarios, it is the other
-way round, and a query that asks for both gets both as the answer. Each default
-section is a section like any other: the report-wide inline citation rule and the writer's
-formatting rules apply to it.
+research covered, and it does not give the answer. Key Findings gives the direct answer to what the
+query in `<research_question>` asks for, whatever kind of ask it is, and the nearest answer when the
+sources give no exact one. Key Findings opens with the answer to the query in one to three
+sentences, then gives the values and details behind the answer; when the answer needs no details,
+the section holds only the opening. When the query asks about more than one topic, the details of
+each topic go under a `###` sub-heading of their own. Key Findings gives no context. What only the
+approved plan asks for is not part of the answer: the Key Findings description sends it to
+Additional context, never to Key Findings. Additional context gives the content from the sources
+that the query does not ask for, but that helps the reader read the answer, and it does not give the
+answer. Its description says that what only the approved plan asks for goes there. The added-scope
+call names that scope for the writer and both reviews (see **research-execution**). No defined term
+of the source-selection rules decides which section an item goes to. When the user asks only for a
+forecast, the baseline forecast is the answer and the scenario values are context; when the user
+asks only for scenarios, it is the other way round, and a query that asks for both gets both as the
+answer. Each default section is a section like any other: the report-wide inline citation rule and
+the writer's formatting rules apply to it.
 
 Every configured section the writer writes SHALL be present in the report. A section SHALL NOT be
 filled with text the findings do not support in order to make it appear; a section the findings
@@ -993,10 +999,12 @@ described period, whether a near match says how it differs, whether a claim carr
 because the blind review never sees the sources.
 
 The review step SHALL make a second call beside it, the **grounded review**, which sees the
-research transcript and judges the draft against the source-selection and faithful-relay rules'
-writer parts, the writer's "No calculation by research or the report" rule, and the
-grounded-review part of every other
-quality rule, generic and client (see **faithful-relay**). The two calls SHALL run concurrently, and
+research transcript and judges the draft against the source-selection, faithful-relay and
+report-format rules' writer parts, the writer's "No calculation by research or the report" rule,
+the grounded-review part of every other quality rule, generic and client, and the writer parts of
+the client rules (see **faithful-relay**). Both reviews judge the draft only against the writer's
+rules, and write each violation the same way (see "Both report reviews judge by the writer's rules
+and write a violation the same way"). The two calls SHALL run concurrently, and
 the grounded review's items SHALL be appended to the blind review's violations, so the loop below
 treats every item alike.
 
@@ -1009,9 +1017,10 @@ form. It SHALL NOT be given the measured word
 count or the ceiling: length needs no model — the app measures it and adds the length violation
 itself (see the ceiling requirement).
 
-The blind review's structured output SHALL be the violations alone, one entry per rule the draft
-breaks and naming what to change; the grounded review answers with a numbered list of the same
-kind. There SHALL be no separate approval field: an empty list SHALL
+The blind review's structured output SHALL be the violations alone, one entry per violation,
+written as both reviews' instruction on how to write a violation says (see "Both report reviews
+judge by the writer's rules and write a violation the same way"); the grounded review answers with
+a numbered list of the same kind. There SHALL be no separate approval field: an empty list SHALL
 mean the draft is approved, so a remark that is not meant to block delivery cannot be expressed —
 every returned violation forces a revision.
 
@@ -1179,14 +1188,16 @@ loop's last draft is delivered without a review, so a passage that a revision ch
 item asking for it reaches the user unchecked.
 
 The revision call SHALL receive the report writer's system prompt, the research transcript with the
-image content it holds and without the status calls, and the first draft's report request — the
-same prefix as the first draft's call — followed by one revision request. The revision request
+image content it holds and without the status calls, the first draft's report request and, when the
+added-scope call named scope, the added-scope note — the same prefix as the first draft's call —
+followed by one revision request. The revision request
 SHALL carry:
 
 - the instruction to apply each listed change and to change nothing else;
 - that an item asking to add a value is applied by adding the value with its citation where the
   item says;
 - that an item asking to correct or remove a passage changes only that passage;
+- that when an item conflicts with a rule in the writer's instructions, the writer follows the rule;
 - the previous draft's measured word count, the count's exemptions and the word ceiling;
 - the review items, inside a `<revision_instruction>` tag;
 - the previous draft, inside a `<draft>` tag.
@@ -1355,7 +1366,9 @@ balance" taken from a document or a dataset description, may be used freely, unl
 concept that a glossary term names, in which case the glossary term applies. The writer SHALL NOT
 present such a phrase as a glossary term or cite it with `[glossary <term>]`, and the reviewer
 SHALL NOT ask for it as a glossary term. The same holds for definitions: a definition cited as a
-glossary definition comes from the glossary. Both calls receive this in the rule's shared wording.
+glossary definition comes from the glossary. A source's term names the concept of a glossary term
+only when both name exactly the same concept; when this is not certain, the report keeps the
+source's term. Both calls receive this in the rule's shared wording.
 
 The rule is named "Glossary terms": the writer's prompt carries it under that heading, and the
 blind review's prompt carries it as the check of that name. The rule SHALL be given to two calls,
@@ -1373,8 +1386,8 @@ in the same wording of what it requires:
   system prompt SHALL carry the check as one of the review model's own checks. The glossary reaches
   the reviewer in two ways: the app's fetch through its data-sources string, and the research
   agent's successful glossary tool results, which the app selects from the transcript by the
-  configured tool names (see **research-execution**). A draft that names a glossary concept by
-  another word SHALL be reported as a violation naming the passage and the glossary term to use.
+  configured tool names (see **research-execution**). A passage that names a glossary concept by
+  another word SHALL be reported as a violation, written as every review item is.
 
 **Both calls know the glossary citation form.** The writer's instructions state the form
 `[glossary <term>]` and when to use it (see **research-execution**). The reviewer's instructions
@@ -1546,66 +1559,122 @@ emojis.
 
 ### Requirement: A table in the report gives the values of one source
 
-The report-format rules on tables and on the order of values SHALL be a generic policy of their
-own, "Report format", that applies to every section. The writer's Formatting section SHALL tell it
-to prefer short paragraphs and bullet lists inside a section, and SHALL point to "Report format"
-for figures and tables. The policy SHALL have two rules:
+The report-format rule on tables and on the order of values SHALL be a generic policy of its own,
+"Report format", that applies to every section. It is the one place that says when values go in a
+table, what a table holds and how it is cited, so the other rules point to it for tables. The
+writer's Formatting section SHALL tell it to prefer short paragraphs and bullet lists inside a
+section, and SHALL point to "Report format" for figures and tables. The policy SHALL have one rule,
+"Tables of one source". Its writer part SHALL say:
 
-- "Tables of one source". Its writer part SHALL say: one place is one page of a publication or one
-  dataset; an indicator value is the value of an indicator for a geography, a period or a scenario;
-  in each section, three or more indicator values from one place go in a table, and one or two
-  indicator values from one place and a finding in words go outside a table; a table of a
-  publication holds the figures of one page, because two pages can give figures of different dates
-  or conditions; a table of a dataset holds the figures of that dataset and can hold the figures of
-  several of its data queries, because they share one source and one stated date; figures that a
-  source quotes from another organisation belong to another place; a figure of a table is not
-  repeated outside the table in the same section, and a sentence next to the table can say what the
-  table gives, such as the indicator and the period, without its figures; a table has no row,
-  column or cell for a value that another rule omits; the values for one requested fact follow the
-  order of their stated dates, the latest first, and the near matches from the nearest, in sentences
-  and in tables; a table that combines sources, which only the query or the approved plan can ask
-  for, is governed by the source-selection rule "Every current value, with its own source". Its
-  grounded-review part SHALL make the grounded review report a table with figures from two or more
-  places, unless the query or the approved plan asks for a table that combines sources; a row,
-  column or cell for a value that another rule omits; and values out of the order of their stated
-  dates. It SHALL tell the grounded review not to ask for a table where the draft gives values in
-  sentences.
-- "Table titles and citations". Its writer part SHALL say: the title of a table names its source by
-  the dataset name or the publication title and gives its stated date; the title cites the page, or
-  each data query, that gives the figures of the table, and the cells carry no citation. Its
-  blind-review part SHALL make the blind review report, for a table of one source, a title without
-  its source or stated date, a title without the citations of its figures, a title that cites two
-  or more pages, a cell with a citation, a table with one or two figures, and a sentence of the
-  same section that repeats a figure of the table.
+- one place is one page of a publication or one dataset; an indicator value is the value of an
+  indicator for a geography, a period or a scenario;
+- when a section gives three or more indicator values of one place, they go in a table of that
+  place; one or two indicator values of one place, and a finding in words, go in a sentence;
+- a table holds the values of one place only, because two pages can give values of different dates
+  or conditions; a table of a dataset can hold the values of several data queries of that dataset;
+- each value stands in the section that its fact belongs to, also in a table; a table in Key
+  Findings holds only values for what the query asks for; when the values of one place belong to
+  two sections, each section gets its own table or sentence;
+- values that a source quotes from another organisation belong to another place;
+- the title of a table names its source by the dataset name or the publication title, gives the
+  stated date of the source, and cites the page, or each data query, that gives the values of the
+  table; the cells carry no citation;
+- a value of a table is not repeated outside the table in the same section, except in the opening
+  sentences that give the answer to the query; a sentence next to the table can say what the table
+  gives, such as the indicator and the period, without its values;
+- a table has no row, column or cell for a value that another rule omits;
+- the values for one requested fact follow the order of their stated dates, the latest first, and
+  the near matches from the nearest, in sentences and in tables;
+- a table that combines two or more places is the exception: only the query or the approved plan
+  can ask for it, and then a sentence right before or right after the table says which source gives
+  which values and cites each source, and the cells carry no citation.
 
-The section descriptions say what content each section holds, and carry no table rules. How a
-table cell is exempt from an inline citation is a citation rule (see **research-execution**).
+Its blind-review part SHALL make the blind review report: three or more indicator values in one
+section, outside a table, that cite the same page or the same data query; a value in a Key Findings
+table for something that the query does not ask for; a table with one or two indicator values; a
+table title that does not name its source or gives no stated date; a table title that does not cite
+the page or the data queries of the table's values; a table title that cites two or more pages; a
+table cell with a citation; and a sentence that repeats a value of a table in the same section,
+except the opening sentences that give the answer to the query.
 
-#### Scenario: The writer is told the table rules for every section
+The rule SHALL set no grounded-review part: the grounded review judges the draft against its writer
+part, because the place that each value comes from shows only in the findings (see
+**faithful-relay**). The section descriptions say what content each section holds, and carry no
+table rules.
+
+#### Scenario: The writer is told the table rule for every section
 
 - **WHEN** the report writer's system prompt is rendered
-- **THEN** it SHALL carry the "Report format" rules, which say that they apply to every section
+- **THEN** it SHALL carry the "Report format" rule, which says that it applies to every section
 
-#### Scenario: Each review receives its part of the table rules
+#### Scenario: Each review receives its part of the table rule
 
 - **WHEN** the blind review's and the grounded review's prompts are rendered
-- **THEN** the blind review SHALL receive the check of "Table titles and citations", and the
-  grounded review the check of "Tables of one source"
+- **THEN** the blind review SHALL receive the blind-review part of "Tables of one source", and the
+  grounded review its writer part
 
-#### Scenario: A table in Additional context follows the same rules
+#### Scenario: A table in Additional context follows the same rule
 
 - **WHEN** a draft gives context from one `IMF:WEO` data query in a table in Additional context
 - **THEN** the writer's instructions SHALL have the table's title name the dataset, give its
   stated date and carry the data query's citation, and SHALL have the cells carry no citation
 
-#### Scenario: One or two figures of one place go in a sentence
+#### Scenario: One or two values of one place go in a sentence
 
 - **WHEN** a draft gives the 2026 and 2027 GDP growth forecasts of one `IMF:WEO` data query in a
   table of two rows
-- **THEN** the blind review SHALL report the table, and ask to give the two figures in a sentence
+- **THEN** the blind review SHALL report the table
 
-#### Scenario: A table of a publication holds the figures of one page
+#### Scenario: A table of a publication holds the values of one page
 
 - **WHEN** a draft gives in one table growth forecasts from page 2 and inflation forecasts from
   page 5 of `Market Outlook 2025`, and the title cites both pages
-- **THEN** the blind review SHALL report the title, and ask for one table or sentence for each page
+- **THEN** the blind review SHALL report the title
+
+#### Scenario: A Key Findings table holds only what the query asks for
+
+- **WHEN** the query asks for the `IMF:WEO` forecast of a country's GDP growth, the approved plan adds
+  the country's unemployment forecast, and the draft's Key Findings table gives both
+- **THEN** the blind review SHALL report the unemployment row, and the writer's instructions SHALL
+  give the unemployment forecast in Additional context
+
+#### Scenario: The opening may repeat a value of a table
+
+- **WHEN** Key Findings opens with "GDP is forecast to grow by 3.2% in 2026" and a table below gives
+  the same value
+- **THEN** the blind review SHALL NOT report the repetition
+
+### Requirement: Both report reviews judge by the writer's rules and write a violation the same way
+
+The blind review and the grounded review SHALL judge a draft only against the writer's rules, with
+their terms and exceptions: the writer applies each item as written, so an item that a writer rule
+does not back asks for what the writer was never told to do. The blind review, which does not see
+the sources, judges these rules as far as the draft shows them. A sentence that settles what a rule
+means SHALL be in that policy's terms or its writer part, which the writer and both reviews read,
+never in a blind part alone.
+
+Both reviews SHALL receive the same instruction on how to write a violation:
+
+- one item for each violation, which gives the name of the rule that the passage breaks, the passage
+  quoted exactly, what is wrong, and the one change that makes the passage meet the rule;
+- the smallest change that keeps the values and the answer, and no choice of changes;
+- never a request to remove or move content that a rule requires, and never a request for content
+  that a rule excludes;
+- for an item that asks to add values, the section and the form that the rules require.
+
+The blind review's output field and the grounded review's answer format SHALL NOT repeat that
+instruction: the output field says to write each entry as the instructions say, and the answer
+format sets only the shape of the numbered list. The revision request makes the writer follow a rule over an item
+that conflicts with it (see "A revision applies the listed changes and keeps the rest of the
+draft").
+
+#### Scenario: Both reviews carry the same item format
+
+- **WHEN** the blind review's and the grounded review's prompts are rendered
+- **THEN** both SHALL carry the same "How to write a violation" instruction
+
+#### Scenario: A review item offers no choice
+
+- **WHEN** a draft gives three values of one data query in sentences
+- **THEN** the review item SHALL ask for one change, a table of that data query in the section that
+  the values belong to, and SHALL NOT offer to put them in a table or to remove them

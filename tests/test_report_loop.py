@@ -17,6 +17,7 @@ Routing itself lives in `test_research_routing.py`; the stage's rendering in `te
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -96,6 +97,7 @@ def _state(**overrides: Any) -> Any:
         "reports": [],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
     return {**state, **overrides}
 
@@ -161,6 +163,7 @@ def _report_node(
         data_sources="The topics map.",
         glossary=None,
         emit_revision_failed_stage=(failures.append if failures is not None else lambda _o: None),
+        emit_added_scope_stage=lambda _outcome: None,
         emit_activity=lambda _title: None,
     )
 
@@ -173,7 +176,7 @@ async def test_first_draft_asks_for_the_report_over_the_transcript(
 
     result = await node(_state())
 
-    assert result == {"reports": ["the report"]}
+    assert result == {"reports": ["the report"], "added_scope": None}
     [messages] = llm.calls
     # System prompt, the research transcript, then the report request — and nothing else.
     assert len(messages) == 3
@@ -946,3 +949,228 @@ def test_report_system_prompt_states_the_ceiling_and_the_protected_names() -> No
     assert 'Do not write a "References" section' in prompt
     # Report-wide rules are the prompt's own, not a section's.
     assert "[doc <id>, page <ix>]" in prompt
+
+
+# --- the added scope ----------------------------------------------------------------------------
+
+_ADDED = "- “the inflation and unemployment forecasts as background”"
+
+
+def _added_scope_returns(
+    monkeypatch: pytest.MonkeyPatch, answer: str | None
+) -> list[tuple[str, list[str]]]:
+    """Patch the added-scope call to answer `answer`; the returned list records each call."""
+    calls: list[tuple[str, list[str]]] = []
+
+    async def call(*, query: str, plan: list[str]) -> nodes.AddedScopeOutcome:
+        calls.append((query, plan))
+        return nodes.AddedScopeOutcome(added_scope=answer, duration_seconds=1.0)
+
+    monkeypatch.setattr(nodes, "added_scope_call", call)
+    return calls
+
+
+async def test_the_first_draft_asks_the_added_scope_once_and_gets_it_after_its_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _added_scope_returns(monkeypatch, _ADDED)
+    llm = _RecordingReportLLM("the report")
+    node = _report_node(llm, monkeypatch)
+
+    result = await node(_state())
+
+    assert calls == [("what happened to inflation?", ["step one"])]
+    assert result == {"reports": ["the report"], "added_scope": _ADDED}
+    [messages] = llm.calls
+    # The first draft's prefix, then the note: the system prompt, the transcript, the request.
+    assert len(messages) == 4
+    assert "Write the final report now" in str(messages[2].content)
+    assert isinstance(messages[3], HumanMessage)
+    assert f"<added_scope>\n{_ADDED}\n</added_scope>" in str(messages[3].content)
+
+
+async def test_a_revision_reuses_the_added_scope_and_keeps_the_note_before_its_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _added_scope_returns(monkeypatch, "- a new answer that must not be asked for")
+    llm = _RecordingReportLLM("the revised report")
+    node = _report_node(llm, monkeypatch)
+
+    result = await node(
+        _state(
+            reports=["the first draft"],
+            report_reviews=[_round("Restore the References section.")],
+            added_scope=_ADDED,
+        )
+    )
+
+    assert calls == []
+    # A revision leaves the stored added scope as it is.
+    assert "added_scope" not in result
+    [messages] = llm.calls
+    assert len(messages) == 5
+    assert f"<added_scope>\n{_ADDED}\n</added_scope>" in str(messages[3].content)
+    assert "The draft below was reviewed" in str(messages[4].content)
+
+
+async def test_no_note_when_the_plan_adds_no_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    _added_scope_returns(monkeypatch, None)
+    llm = _RecordingReportLLM("the report")
+    node = _report_node(llm, monkeypatch)
+
+    await node(_state())
+
+    [messages] = llm.calls
+    assert len(messages) == 3
+    assert not any("<added_scope>" in str(message.content) for message in messages)
+
+
+async def test_the_blind_review_gets_the_note_after_its_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = _FakeReviewLLM(_parsed(ReportReview(report_violations=[])))
+    node, _ = _review_node(llm, monkeypatch, sections=_ONE_SECTION)
+
+    await node(_state(reports=[_conforming_draft("a draft")], added_scope=_ADDED))
+
+    [messages] = llm.calls
+    assert len(messages) == 3
+    assert "<draft>" in str(messages[1].content)
+    assert isinstance(messages[2], HumanMessage)
+    assert f"<added_scope>\n{_ADDED}\n</added_scope>" in str(messages[2].content)
+
+
+def test_the_grounded_review_gets_the_note_last_as_a_system_message() -> None:
+    transcript = [HumanMessage(content="the transcript")]
+    note = nodes.added_scope_note(_ADDED)
+    assert note is not None
+    without = nodes.grounded_review_messages(
+        transcript=transcript, instructions="the rules", request="the request"
+    )
+    with_note = nodes.grounded_review_messages(
+        transcript=transcript,
+        instructions="the rules",
+        request="the request",
+        added_scope_note=note,
+    )
+
+    # The messages before it are those of a review without the note, so the cached prefix holds.
+    assert with_note[:-1] == without
+    assert isinstance(with_note[-1], SystemMessage)
+    assert with_note[-1].content == note
+
+
+class _AnsweringLLM:
+    def __init__(self, answer: str | Exception, *, delay: float = 0.0) -> None:
+        self.answer = answer
+        self.delay = delay
+        self.calls: list[list[BaseMessage]] = []
+
+    async def __call__(self, messages: list[BaseMessage]) -> AIMessage:
+        self.calls.append(list(messages))
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return AIMessage(content=self.answer)
+
+
+def _real_added_scope_call(monkeypatch: pytest.MonkeyPatch, llm: _AnsweringLLM) -> None:
+    # The autouse fixture replaced the call; these tests check the real one.
+    monkeypatch.undo()
+    monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: RunnableLambda(llm))
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [(_ADDED, _ADDED), ("None", None), ("**None.**", None), ("", None)],
+)
+async def test_the_added_scope_call_reads_its_answer(
+    monkeypatch: pytest.MonkeyPatch, answer: str, expected: str | None
+) -> None:
+    llm = _AnsweringLLM(answer)
+    _real_added_scope_call(monkeypatch, llm)
+
+    outcome = await nodes.added_scope_call(query="the query", plan=["step one", "step two"])
+
+    assert outcome.added_scope == expected
+    assert outcome.error is None
+    [messages] = llm.calls
+    # It gets the query and the plan only.
+    assert len(messages) == 2
+    assert isinstance(messages[0], SystemMessage)
+    assert messages[1].content == (
+        "<research_question>\nthe query\n</research_question>\n\n"
+        "<approved_plan>\n1. step one\n2. step two\n</approved_plan>\n"
+    )
+
+
+async def test_a_failed_added_scope_call_gives_no_scope_and_names_the_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _real_added_scope_call(monkeypatch, _AnsweringLLM(ValueError("the model is unavailable")))
+
+    with caplog.at_level(logging.WARNING, logger=nodes.logger.name):
+        outcome = await nodes.added_scope_call(query="the query", plan=["step one"])
+
+    assert outcome.added_scope is None
+    assert outcome.error == "ValueError: the model is unavailable"
+    [record] = [r for r in caplog.records if "Added-scope call failed" in r.getMessage()]
+    assert record.levelno == logging.WARNING
+    # The record names the failure kind and the message count, never the message.
+    assert "error=ValueError" in record.getMessage()
+    assert "messages=2" in record.getMessage()
+    assert "unavailable" not in record.getMessage()
+
+
+async def test_a_hung_added_scope_call_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    _real_added_scope_call(monkeypatch, _AnsweringLLM(_ADDED, delay=5.0))
+    monkeypatch.setattr(nodes, "ADDED_SCOPE_TIMEOUT_SECONDS", 0.05)
+
+    outcome = await nodes.added_scope_call(query="the query", plan=["step one"])
+
+    assert outcome.added_scope is None
+    assert outcome.error == "no answer within 0 s"
+    assert outcome.duration_seconds < 1.0
+
+
+async def test_the_report_survives_a_failed_added_scope_call_and_shows_it_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def failing(*, query: str, plan: list[str]) -> nodes.AddedScopeOutcome:
+        return nodes.AddedScopeOutcome(
+            added_scope=None, error="TimeoutError", duration_seconds=30.0
+        )
+
+    monkeypatch.setattr(nodes, "added_scope_call", failing)
+    llm = _RecordingReportLLM("the report", "the revised report")
+    stages: list[nodes.AddedScopeOutcome] = []
+    monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: RunnableLambda(llm))
+    node = nodes.make_report_node(
+        source_kinds=BOTH_SOURCE_KINDS,
+        client_rules=(),
+        today_date=_TODAY,
+        sections=DEFAULT_REPORT_STRUCTURE,
+        max_words=2750,
+        references_name=_REFERENCES_NAME,
+        lookups=no_lookups(),
+        data_sources="The topics map.",
+        glossary=None,
+        emit_revision_failed_stage=lambda _o: None,
+        emit_added_scope_stage=stages.append,
+        emit_activity=lambda _title: None,
+    )
+
+    first = await node(_state())
+    await node(
+        _state(
+            reports=first["reports"],
+            report_reviews=[_round("Restore the References section.")],
+            added_scope=first["added_scope"],
+        )
+    )
+
+    # The draft is written without a note, and the stage is shown for the first draft only.
+    assert first == {"reports": ["the report"], "added_scope": None}
+    assert not any("<added_scope>" in str(m.content) for call in llm.calls for m in call)
+    assert [stage.error for stage in stages] == ["TimeoutError"]

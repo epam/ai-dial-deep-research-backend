@@ -76,6 +76,10 @@ class ResearchState(TypedDict):
 
     report_revision_failed: bool
     """Set when a revision's own model call failed, so the loop exits with the previous draft."""
+    added_scope: str | None
+    """What the approved plan asks for beyond the query, as the added-scope call named it when
+    the first draft was written; `None` before that, when the plan adds no scope, or when the call
+    failed."""
 
 
 def build_initial_state(prep_state: CrossTurnPrepState) -> ResearchState:
@@ -101,6 +105,7 @@ def build_initial_state(prep_state: CrossTurnPrepState) -> ResearchState:
         reports=[],
         report_reviews=[],
         report_revision_failed=False,
+        added_scope=None,
     )
 
 
@@ -116,4 +121,5 @@ def build_resumed_state(resumed: ResumableSnapshot) -> ResearchState:
         reports=snapshot.reports,
         report_reviews=snapshot.report_reviews,
         report_revision_failed=snapshot.report_revision_failed,
+        added_scope=snapshot.added_scope,
     )

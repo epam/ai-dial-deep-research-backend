@@ -359,7 +359,7 @@ flowchart TD
     research_review --> route{"next_steps non-empty?"}
     route -->|yes| nextplan["Inject the next steps as<br/>the next iteration's instruction"]
     nextplan --> model
-    route -->|no| report["report node<br/>LLM call over the whole findings<br/>transcript → the first draft, or a<br/>revision when a draft already exists"]
+    route -->|no| report["report node<br/>before the first draft, the added-scope<br/>LLM call over the query and the plan;<br/>then an LLM call over the whole findings<br/>transcript → the first draft, or a<br/>revision when a draft already exists"]
     report --> afterreport{"deliver now,<br/>or review the draft?"}
     afterreport -->|"this call was a revision whose<br/>own model call failed —<br/>the previous draft stands,<br/>announced by a closing stage"| finaldone(["END"])
     afterreport -->|"the last version the budget<br/>permits — delivered without review,<br/>announced by a closing stage"| finaldone
@@ -409,10 +409,11 @@ lists on every run, so a resumed run builds them exactly as a fresh one does:
 | `reports` | Each draft, in order; the last is the latest. | The report node |
 | `report_reviews` | One entry per report-review round: the draft number, the app rules' violations and both reviews' responses (absent when a call failed). | Report-review |
 | `report_revision_failed` | Whether the latest revision's call failed. | The report node |
+| `added_scope` | What the approved plan asks for beyond the query, as the added-scope call named it; null when the plan adds no scope, when the call failed, or before the first draft. | The report node, with the first draft |
 
 The plan list research-review and the writer receive is the approved plan followed by each
 review's next steps, with Plan 1 labelled as the approved plan. The report request asks the writer
-to cover the research question and every item of Plan 1. The draft number is the length of
+to cover the research question and the approved plan, which it names Plan 1. The draft number is the length of
 `reports`, and the writer's revision
 instruction comes from the latest `report_reviews` entry only. Research-agent is a `create_agent`
 graph, whose conversation key is fixed as `messages`, so its node maps `research_agent_messages`
@@ -458,13 +459,13 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   it judges every rule's blind part, the client rules' included. The grounded review runs beside
   it, in the same `asyncio.gather` as the identifier lookups, so the node takes as long as the
   slower call. It is the one review that sees the findings: a neutral system message, the
-  transcript exactly as the report writer receives it, then two system messages — its
-  instructions, and the review request ending in the draft. The instructions carry the
-  source-selection and faithful-relay blocks with those rules' writer parts, which both reviews
-  therefore check, then every other rule's grounded part, the writer's "No calculation by research
-  or the report" rule, the
-  client rules' grounded parts, and the client rules' writer parts as context it does not check,
-  so that it can ask for a missing value without asking for content a client rule excludes. The
+  transcript exactly as the report writer receives it, then system messages — its instructions,
+  the review request ending in the draft, and the added-scope note when there is one. Both reviews
+  judge the draft only against the writer's rules, and write each violation the same way. The
+  instructions carry the source-selection, faithful-relay and report-format blocks with those
+  rules' writer parts, which both reviews therefore check, then every other rule's grounded part,
+  the writer's "No calculation by research or the report" rule, the client rules' grounded parts,
+  and the client rules' writer parts, which it judges the draft against too. The
   grounded review answers with a plain numbered list, whose
   items follow the blind review's in the node's one list of violations, so the loop routes as
   before. The app's own checks, such as the length, the hyperlinks and the emojis, come first in
@@ -486,6 +487,15 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   Research-agent, research-review and report-review output never become assistant content;
   research-agent tool calls surface as timed DIAL debug stages. What reaches the user is that draft
   after the delivery step below, the one permitted transformation between the two.
+- **The added scope**: before the first draft, the report node makes one more LLM call. It gets
+  only the research query and the approved plan, and it names what the plan asks for that the
+  query does not, or answers "None". When it names something, the writer of every draft and both
+  report reviews get it in one more message right after their request, which says that the section
+  descriptions place it as they place what only the approved plan asks for. In a revision the
+  revision request follows it. Every message before it is the same as without it, so each call
+  keeps its cached prefix. "None" adds no message. A call that fails or gives no answer within 30
+  seconds adds no message either, and the report goes on. Revisions and a resumed run reuse the
+  stored answer. A debug stage, `[ADDED SCOPE]`, shows the answer or why there is none.
 - **Report delivery** (`ResearchRunner._deliver_report`, `app/research/citations.py`,
   `app/research/references.py`, `app/research/file_sharing.py`,
   `app/research/document_metadata.py`,

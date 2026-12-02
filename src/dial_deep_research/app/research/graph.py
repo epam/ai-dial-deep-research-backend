@@ -22,6 +22,7 @@ from dial_deep_research.app_properties import GlossaryTools, QualityRule, Report
 from .citation_lookups import CitationLookups
 from .nodes import (
     ActivityEmitter,
+    AddedScopeStageEmitter,
     ReportBudgetExhaustedEmitter,
     ReportReviewResultStageEmitter,
     ReportRevisionFailureEmitter,
@@ -77,6 +78,7 @@ def build_research_graph(
     emit_report_review_result_stage: ReportReviewResultStageEmitter,
     emit_report_revision_failed: ReportRevisionFailureEmitter,
     emit_report_budget_exhausted: ReportBudgetExhaustedEmitter,
+    emit_added_scope_stage: AddedScopeStageEmitter,
     emit_activity: ActivityEmitter,
     entry: ResumePoint = ResumePoint.RESEARCH,
 ) -> Any:
@@ -91,6 +93,9 @@ def build_research_graph(
     the work happened. `emit_activity` names the work a node is starting, and each node calls it
     first thing — the graph has no node-entry signal a stream consumer could read, since an
     `updates` part arrives only once a node has finished.
+
+    `emit_added_scope_stage` carries the added-scope call's answer or failure, once per turn,
+    before the first draft.
 
     `citation_lookups` is the turn's shared lookups, which the report rules check cited ids
     against; the runner reads the same object at delivery.
@@ -146,6 +151,7 @@ def build_research_graph(
             data_sources=data_sources,
             glossary=glossary,
             emit_revision_failed_stage=emit_report_revision_failed,
+            emit_added_scope_stage=emit_added_scope_stage,
             emit_activity=emit_activity,
             client_rules=client_rules,
             source_kinds=source_kinds,

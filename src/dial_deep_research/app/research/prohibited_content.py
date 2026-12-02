@@ -16,8 +16,8 @@ REMOVAL_RULES: tuple[QualityRule, ...] = (
     QualityRule(
         name="Removal",
         report_writer="""\
-A rule that excludes content applies even when the research question, the plan or a review asks for
-that content.
+A rule that excludes content applies even when the research question or the plan asks for that
+content.
 When a passage must go, remove only its excluded part. Keep the rest of the passage. Also remove
 every reference to the excluded part, such as "the table above".
 Never mention excluded content in the report:

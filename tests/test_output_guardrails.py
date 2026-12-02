@@ -11,15 +11,20 @@ from langchain_core.runnables import RunnableLambda
 from dial_deep_research.app.research import nodes
 from dial_deep_research.app.research.prompts import (
     GENERIC_POLICIES,
+    GLOSSARY_TERMINOLOGY_RULE,
     LANGUAGE_AND_STYLE_POLICY,
     REMOVAL_POLICY,
+    REPORT_FORMAT_POLICY,
+    REPORT_REVISION_REQUEST,
     TERMINOLOGY_POLICY,
+    VIOLATION_ITEMS,
     ReportReview,
     render_blind_review_system_prompt,
     render_generic_rules,
     render_grounded_review_prompt,
     render_policy,
 )
+from dial_deep_research.app.research.report_format import REPORT_FORMAT_RULES
 from dial_deep_research.app.research.report_rules import ReportEmojiRule
 from dial_deep_research.app_properties import (
     DEFAULT_REPORT_STRUCTURE,
@@ -120,7 +125,11 @@ def test_terminology_reaches_its_steps() -> None:
     assert "### Glossary terms\n" in agent
     writer = render_policy(TERMINOLOGY_POLICY, RuleStep.REPORT_WRITER, glossary=True)
     assert "### Accurate and consistent terms" in writer
-    assert "### Glossary terms and source terms" in writer
+    assert (
+        "A source's term names the concept of a glossary term only when both name exactly the same"
+        " concept. When this is not certain, the report keeps the source's term."
+        in _words(GLOSSARY_TERMINOLOGY_RULE)
+    )
     grounded = render_policy(TERMINOLOGY_POLICY, RuleStep.REPORT_REVIEW_GROUNDED, glossary=True)
     assert "### Accurate and consistent terms\n\nThese are violations:" in grounded
     assert render_policy(TERMINOLOGY_POLICY, RuleStep.REPORT_REVIEW_BLIND, glossary=True) == ""
@@ -245,6 +254,7 @@ def _state() -> dict[str, Any]:
         "reports": ["## Overview\n\nA draft."],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
 
 
@@ -337,15 +347,17 @@ def test_the_grounded_review_asks_for_a_missing_value() -> None:
         )
     )
     assert (
-        "When the findings hold such a value and the draft leaves it out, report it and ask for it"
-        " to be added, unless a rule keeps that content out of the report." in prompt
+        "Report a value that the draft leaves out when both of these hold: - a rule requires the"
+        " value; - the findings hold the value." in prompt
     )
+    assert "When a client rule requires supporting context, ask for it." in prompt
+    assert "Do not ask for other supporting" in prompt
     # Without client rules there is no context section, and nothing refers to one.
     assert "This deployment's writer rules" not in prompt
     assert "<client_writer_rules>" not in prompt
 
 
-def test_the_grounded_review_reads_the_client_writer_rules_as_context() -> None:
+def test_the_grounded_review_judges_the_draft_against_the_client_writer_rules() -> None:
     rules = [
         QualityRule(name="Bans", report_writer="Leave out share prices.", report_review_blind="x"),
         QualityRule(name="Dates", report_review_blind="Check the dates."),
@@ -358,8 +370,7 @@ def test_the_grounded_review_reads_the_client_writer_rules_as_context() -> None:
         client_rules=rules,
     )
     assert "## This deployment's writer rules" in prompt
-    assert "They are context, not checks" in _words(prompt)
-    assert "Never ask for content that they keep out of the report." in _words(prompt)
+    assert "Judge the draft against them as against the rules above." in _words(prompt)
     assert (
         "<client_writer_rules>\n### Bans\n\nLeave out share prices.\n</client_writer_rules>"
         in prompt
@@ -371,6 +382,75 @@ def test_the_grounded_review_reads_the_client_writer_rules_as_context() -> None:
     assert prompt.index("## This deployment's writer rules") < prompt.index("## Data sources")
 
 
-def test_an_exclusion_holds_against_a_reviews_request() -> None:
+def test_an_exclusion_holds_against_a_request_and_a_review_item() -> None:
     writer = _words(render_policy(REMOVAL_POLICY, RuleStep.REPORT_WRITER, glossary=False))
-    assert "even when the research question, the plan or a review asks for that content" in writer
+    assert "even when the research question or the plan asks for that content" in writer
+    # The revision request is where review items reach the writer, so it says once that a rule wins.
+    assert "When an item conflicts with a rule in your instructions, follow the rule." in _words(
+        REPORT_REVISION_REQUEST
+    )
+
+
+def _blind_prompt() -> str:
+    return render_blind_review_system_prompt(
+        source_kinds=BOTH_SOURCE_KINDS,
+        today_date="d",
+        data_sources="x",
+        glossary=False,
+        glossary_check=False,
+        glossary_tool_results=[],
+        client_rules=[],
+    )
+
+
+def _grounded_prompt() -> str:
+    return render_grounded_review_prompt(
+        today_date="d",
+        data_sources="x",
+        source_kinds=BOTH_SOURCE_KINDS,
+        glossary=False,
+        client_rules=[],
+    )
+
+
+def test_both_reviews_write_a_violation_in_one_format() -> None:
+    for prompt in (_blind_prompt(), _grounded_prompt()):
+        assert prompt.count(VIOLATION_ITEMS) == 1
+    items = _words(VIOLATION_ITEMS)
+    assert "the one change that makes the passage meet the rule." in items
+    assert "Do not offer a choice of changes." in items
+    assert "Never ask to remove or move content that a rule requires." in items
+    assert "Never ask for content that a rule excludes." in items
+    assert "name the section and the form that the rules require." in items
+
+
+def test_both_reviews_judge_the_draft_only_against_the_writers_rules() -> None:
+    assert "Judge it only against the writer's rules, with their terms and exceptions." in _words(
+        _blind_prompt()
+    )
+    assert (
+        "Judge it only against the writer's rules below, with their terms and exceptions."
+        in _words(_grounded_prompt())
+    )
+
+
+def test_the_table_rule_is_judged_by_its_writer_part_and_its_blind_part() -> None:
+    (rule,) = REPORT_FORMAT_RULES
+    assert rule.report_review_grounded is None
+    assert REPORT_FORMAT_POLICY.rule_step(RuleStep.REPORT_REVIEW_GROUNDED) is RuleStep.REPORT_WRITER
+    writer = _words(rule.report_writer or "")
+    assert (
+        "When a section gives three or more indicator values of one place, give them in a table of"
+        " that place. Give one or two indicator values of one place in a sentence." in writer
+    )
+    assert "Exception: the opening sentences that give the answer to the query." in writer
+    assert render_rules_writer_part(rule) in _grounded_prompt()
+    blind = _words(_blind_prompt())
+    assert (
+        "three or more indicator values in one section, outside a table, that cite the same page or"
+        " the same data query;" in blind
+    )
+
+
+def render_rules_writer_part(rule: QualityRule) -> str:
+    return f"### {rule.name}\n\n{rule.report_writer}"

@@ -55,7 +55,9 @@ source-selection block that defines them.
   tense does not make the value observed.
 - **Statement about the evidence**: a sentence that says what the research covered, as a section's
   description may ask, that the sources do not give some evidence, or that the report does not
-  cover a topic. It states no fact from a source, so it needs no citation.
+  cover a topic. It states no fact from a source, so it needs no citation. When no source gives an
+  item, such a statement meets each rule that asks for that item. The term carries this, so that the
+  writer and both reviews read it.
 - **Certainty**: how firmly a source states a finding: as an established fact, a forecast, an
   expectation, a possibility, a condition or a scenario.
 
@@ -108,16 +110,13 @@ inference or synthesis.
   in an opening overview or a conclusion, repeats their citations. A sentence that can be
   neither cited nor built from cited claims, and is not a statement about the evidence, is left
   out. A fact from the description of a publication series, which has no citation form, names the
-  series as its source in words. A cell of a table that combines sources needs no citation when a
-  passage next to the table cites its sources, as the source-selection rule "Every current value,
-  with its own source" allows. A cell of a table that holds values from one source needs no
-  citation when the title of the table cites that source.
+  series as its source in words. The report-format rule "Tables of one source" says how a table
+  cites its values (see **report-composition**).
 - **Report review:** a claim without a citation is a violation, with these exceptions:
   - a summary or a comparison of cited claims beside it;
   - a fact that names a publication series as its source;
   - a statement about the evidence;
-  - a cell of a table whose sources a passage right before or right after the table cites;
-  - a cell of a table that holds values from one source and cites that source in its title.
+  - a table cell. The rule "Tables of one source" checks how a table cites its values.
 
   A sentence the draft labels as its own inference, synthesis or general background is a violation
   too.
@@ -275,10 +274,8 @@ preparation step.
 - **Report writer:** writes every figure as its source gives it, whatever rounding or conversion
   the research question, the plan or a section's description asks for.
 - **Report review:** a figure without its unit, its currency or its scale word is a violation. The
-  fix the review asks for is the unit, the currency or the scale word that the source states for
-  the value, its series name included, or, where the source states none, a statement in the draft
-  that the source states no unit. The writer, who sees the source, makes that choice. The review
-  never proposes a unit itself. The number of digits of a
+  review never proposes a unit itself: the writer, who sees the source, gives the unit that the
+  source states, its series name included, or says that the source states none. The number of digits of a
   figure is not a violation. Whether a figure matches its source is not the blind review's to
   judge.
 - The rule sets no grounded part. The grounded review judges the draft by the writer part against
@@ -355,9 +352,7 @@ preparation step.
 #### Scenario: The blind review asks for the source's unit, never one of its own
 
 - **WHEN** a draft gives a figure without a unit
-- **THEN** the blind review SHALL report it, and its finding SHALL ask for the unit that the source
-  states, its series name included, or, only when the source states none, for a statement that it
-  states none, and SHALL NOT propose a unit
+- **THEN** the blind review SHALL report it, and SHALL NOT propose a unit
 
 ### Requirement: Rule 5 — forecasts are named as such
 
@@ -497,39 +492,16 @@ and SHALL NOT fill the gap.
 - **Report writer:** where the source-selection rule "When to say that evidence is missing"
   requires a statement that evidence is missing (see **source-selection**), also says what the
   reader therefore cannot conclude. It never fills the gap with its own knowledge or an inference.
-- **Blind review:** a fact that the research question or the approved plan asks for, and that the
-  draft neither answers nor declares unavailable, is a violation. A plan item that names a source is
-  answered when its fact is answered, from that source or from another. A fact that a rule excludes
-  from the report is the exception: leaving it out without comment is correct, and mentioning it is
-  a violation of the removal rule (see **prohibited-content**). The blind review judges this
-  because it sees the client rules that exclude content. For excluded content, a sentence saying
-  that the report does not cover it is a violation of the removal rule (see **prohibited-content**).
-  The source-selection rule "When to say that evidence is missing" makes the blind review accept a
-  statement that the sources do not give an item.
+- **Blind review:** none. The check that every fact the research question or the approved plan
+  asks for is given or declared unavailable belongs to the rule that asks for every requested fact,
+  the source-selection rule "Every requested fact, each on its own" (see **source-selection**).
 
-#### Scenario: An unanswered part of the question
+#### Scenario: The rule has no blind part
 
-- **WHEN** the question asks for a forecast for two regions and the draft covers one region and says
-  nothing of the other
-- **THEN** the blind review SHALL report the missing region as a violation
-
-#### Scenario: An unanswered plan item
-
-- **WHEN** the approved plan has an item on import prices and the draft neither covers it nor says
-  that the sources do not give it
-- **THEN** the blind review SHALL report the plan item as a violation
-
-#### Scenario: A plan item naming a source is answered from another
-
-- **WHEN** a plan item asks to search a named publication for a 2026 forecast, the publication
-  only repeats the dataset value, and the draft gives the dataset value
-- **THEN** the blind review SHALL NOT report the plan item
-
-#### Scenario: An excluded part of the question is left out
-
-- **WHEN** the question asks for the results of named companies, a client rule excludes company
-  results, and the draft leaves them out without comment
-- **THEN** the blind review SHALL NOT report the omission
+- **WHEN** the blind review's prompt is rendered
+- **THEN** it SHALL carry no blind part of "The limitation stated where evidence is missing", and
+  the check that every requested fact is given or declared unavailable SHALL come from the
+  source-selection rule "Every requested fact, each on its own"
 
 ### Requirement: The grounded review checks the draft against the sources
 
@@ -547,7 +519,9 @@ Its messages SHALL be, in this order:
 3. a system message with the grounded review's instructions;
 4. a system message with the review request: the configured report structure with each section's
    description, the protected sections, the aligned research question, the approved preparation
-   plan, and the draft, last.
+   plan, and the draft, last in that message;
+5. when the added-scope call named scope that the plan adds, a system message with the added-scope
+   note (see **research-execution**).
 
 **Why this order.** Each message's position has its own reason:
 
@@ -562,6 +536,8 @@ Its messages SHALL be, in this order:
   fixed for the whole turn.
 - **The request with the draft, last.** The draft is the only part that changes between rounds, so
   everything before it can be read from the cache.
+- **The added-scope note after the request.** It is fixed for the turn, and as one more trailing
+  system message it does not move the point where the cache entry lies.
 - **System messages, never user messages, after the transcript,** for the cache (below). The plain
   system role is used: a trailing `developer` message measured no different.
 
@@ -582,7 +558,7 @@ measured how the provider caches on the DIAL route:
 The first round therefore leaves an entry at the end of the transcript, and each later round of the
 turn can read up to it, as long as:
 
-- both trailing messages are system messages, never user messages;
+- the trailing messages are system messages, never user messages;
 - the transcript is passed exactly as the writer receives it, and is the same in every round:
   research is over when the report loop starts, and neither the report node nor report review
   writes to it, so drafts and review items never enter it;
@@ -627,7 +603,7 @@ of these premises. If one of them stops holding, the decision SHALL be reconside
 The grounded review's instructions SHALL carry, in this order:
 
 - that it is the report check of a deep-research assistant, today's date, and that it judges the
-  draft against the rules below and nothing else;
+  draft only against the writer's rules below, with their terms and exceptions;
 - that it works claim by claim: every sentence and table cell that states a figure, a forecast, a
   comparison, a cause or a characterisation of what a source found is compared with the source
   passage it relays, and every claim its source does not support as written is reported — such as
@@ -637,68 +613,63 @@ The grounded review's instructions SHALL carry, in this order:
   rest of the rules against the whole draft before answering;
 - a sentence, before every rule block, saying that each rule below says what the report must do
   or what counts as a violation, that the transcript before the instructions is the findings, and
-  that the draft is judged against them and every passage that breaks a rule is reported; that
-  when a rule asks the report to give a value or its context, such as both a dataset value and a
-  publication value, and the findings hold it but the draft leaves it out, the grounded review
-  reports it and asks for it to be added, unless a rule keeps that content out of the report; and
-  that it never asks to add supporting context, because the writer decides which supporting
-  context to include;
+  that the draft is judged against them and every passage that breaks a rule is reported; that it
+  reports a value that the draft leaves out when a rule requires the value and the findings hold
+  it, such as both a dataset value and a publication value for one fact; and that it asks for
+  supporting context only when a client rule requires it, because the writer chooses other
+  supporting context;
 - the generic policies' blocks, in the policy order (see **source-selection**): the
   source-selection block, with the source-selection terms and every source-selection rule's
   **report-writer** part; the faithful-relay block, with the faithful-relay terms and every
-  faithful-relay rule's **report-writer** part; and the **grounded** parts of the other policies'
-  rules, such as "Codelist values by name" (see **language-and-style**) and "Accurate and
-  consistent terms" (see **terminology**). The source-selection and faithful-relay rules are given
-  in their writer parts, as what the report must do, because their blind parts assume a reviewer
-  who cannot see the sources;
+  faithful-relay rule's **report-writer** part; the report-format block, with the writer part of
+  "Tables of one source" (see **report-composition**); and the **grounded** parts of the other
+  policies' rules, such as "Codelist values by name" (see **language-and-style**) and "Accurate and
+  consistent terms" (see **terminology**). The source-selection, faithful-relay and report-format
+  rules are given in their writer parts, as what the report must do, because their blind parts
+  assume a reviewer who cannot see the sources;
 - the writer's "No calculation by research or the report" section, as a section of its own (see
   Rule 3);
 - the grounded parts of the channel's client rules, in a `<client_rules>` block, when a client rule
   sets one;
 - the writer parts of the channel's client rules, in a `<client_writer_rules>` block under its own
-  heading, when a client rule sets one, introduced as context and not as checks: the grounded
-  review does not report a passage under them unless a client check names it, uses them to know
-  which content the report must leave out and which terms it must use, and never asks for content
-  they keep out of the report. Where one of them is more specific than a rule above, the grounded
-  review follows it: it does not report a passage that the client rule requires, and does not ask
-  to remove it. This is how the grounded review can ask for a missing value without asking for
-  content a client rule excludes; the client rules' blind parts, which judge exclusions, stay with
-  the blind review;
+  heading, when a client rule sets one, as rules that the grounded review judges the draft against,
+  as it judges the generic writer parts: the writer's rules are the one standard of both reviews.
+  Where one of them is more specific than a rule above, the grounded review follows it. The client
+  rules' blind parts stay with the blind review;
 - the turn's data-sources string in a `<data_sources>` block, which counts as a source;
 - that the transcript before the instructions is the findings, to be used for every check that
   compares the report with its sources, and that a claim the findings hold only in a search tool's
   summarising answer is not supported by a source;
 - what is not its job: whether the research was thorough; whether a claim carries a citation or
   where a citation stands, which the blind review judges; the report's sections, Markdown and
-  citation format, which the blind review judges; the headings, the length, hyperlinks, and whether
+  citation format, which the blind review judges. So the citation parts of "Tables of one source",
+  which it receives in that rule's writer part, are judged by the blind review alone; the headings, the length, hyperlinks, and whether
   a cited identifier exists, which the app checks itself; it never asks for more research, more
   sources, a different analysis, a rewrite or wording it would prefer;
-- that it answers with a numbered list, one item per violation, naming the rule it breaks, the
-  passage quoted exactly, what the source says instead and what to change, where a violation the
-  draft repeats in several places is one item that quotes every place; or with exactly
-  `No violations.` when the draft breaks none; and that it calls no tool. The answer format SHALL
+- the instruction on how to write a violation that both reviews receive (see **report-composition**,
+  "Both report reviews judge by the writer's rules and write a violation the same way");
+- that it answers with a numbered list, one item per violation, where a violation the draft repeats
+  in several places is one item that quotes every place; or with exactly `No violations.` when the
+  draft breaks none; and that it calls no tool. The answer format SHALL
   state the layout the answer is read by, below: each item starts on a new line with its number, a
   full stop and a space, with nothing before the number, and every further line of an item is
   indented. It SHALL give a short example of two items.
 
-**Why both reviews check the source-selection and faithful-relay rules.** The blind review judges
-these rules by their blind parts, and the grounded review by their writer parts. The duplication is
+**Why both reviews check the source-selection, faithful-relay and report-format rules.** The blind
+review judges these rules by their blind parts, and the grounded review by their writer parts. The duplication is
 deliberate, and SHALL stay until an eval shows that the blind review finds nothing the grounded
 review misses:
 
 - the two checks of the faithful-relay rules were evaluated together, so dropping either one risks
   a regression;
-- the blind parts carry sentences whose only job is to stop a review from flagging a correct draft,
-  such as "A year column or a row label in a table gives the described period of each value in
-  it", which the grounded review does not receive;
 - a failed review call does not fail the turn, so the blind review still checks a draft when the
   grounded call fails.
 
-The grounded review lacking those guarding sentences is a known risk for the source-selection
-rules, whose writer parts it newly receives: it may flag a correct draft that the blind review would
-pass. The eval of this change SHALL check the grounded review's source-selection items for such
-mistakes. The code that renders the grounded review's instructions SHALL state the duplication and
-this risk in a comment.
+A sentence that settles what such a rule means, such as "A year column or a row label of a table
+gives the described period of each value in its row or column", SHALL be in the policy's terms or
+its writer part, which the writer and both reviews read, never in a blind part alone, which the
+grounded review and the writer never see. The code that renders the grounded review's instructions
+SHALL state the duplication and this rule in a comment.
 
 The grounded review SHALL NOT receive the client rules' research parts, any rule's blind part, the
 blind review's numbered checks or the glossary rule. No tool SHALL be bound and no
@@ -716,7 +687,8 @@ An empty answer SHALL count as a failed grounded review, not as an approval.
 
 - **WHEN** report review judges a draft
 - **THEN** the grounded review SHALL receive a system message, then the writer's transcript,
-  then two more system messages: the instructions, then the request ending in the draft
+  then two more system messages: the instructions, then the request ending in the draft; when the
+  added-scope call named scope, the added-scope note follows as one more system message
 
 #### Scenario: The grounded review sees the transcript the writer saw
 
@@ -729,18 +701,18 @@ An empty answer SHALL count as a failed grounded review, not as an approval.
 - **WHEN** the grounded review's instructions are rendered on a channel with a glossary and client
   rules, one of which sets a grounded part
 - **THEN** they SHALL carry the source-selection and faithful-relay terms, the source-selection and
-  faithful-relay rules' report-writer parts, every generic rule's grounded part, and that client
-  rule's grounded part in a `<client_rules>` block, every client rule's writer part in a
-  `<client_writer_rules>` block introduced as context, and SHALL carry no rule's blind part, no
-  client rule's research part, no glossary rule and none of the blind review's numbered checks
+  faithful-relay rules' report-writer parts, the writer part of "Tables of one source", every
+  generic rule's grounded part, and that client rule's grounded part in a `<client_rules>` block,
+  every client rule's writer part in a `<client_writer_rules>` block introduced as rules it judges
+  the draft against, and SHALL carry no rule's blind part, no client rule's research part, no
+  glossary rule and none of the blind review's numbered checks
 
 #### Scenario: A term that a channel rule sets is not a violation
 
 - **WHEN** a channel's writer rule makes the report use another term than a source's for one
   concept, with the same meaning, and the draft does so
-- **THEN** the grounded review's instructions SHALL carry that rule as context, and SHALL say that
-  a client writer rule more specific than a rule above is followed, and that a passage it requires
-  is not reported
+- **THEN** the grounded review's instructions SHALL carry that rule as one it judges the draft
+  against, and SHALL say that a client writer rule more specific than a rule above is followed
 
 #### Scenario: A missing value is asked for
 
@@ -752,17 +724,23 @@ An empty answer SHALL count as a failed grounded review, not as an approval.
 
 - **WHEN** the findings hold a driver of a value that a source states, and the draft gives the
   value without that driver
-- **THEN** the grounded review's instructions SHALL have said never to ask to add supporting
-  context, because the writer decides which supporting context to include
+- **THEN** the grounded review's instructions SHALL have said to ask for supporting context only
+  when a client rule requires it, because the writer chooses other supporting context
 
 #### Scenario: An excluded value is not asked for
 
 - **WHEN** a client rule's writer part keeps some values out of the report, and the draft leaves
   such a value out although the findings hold it
-- **THEN** the grounded review's instructions SHALL carry that writer part as context and SHALL say
-  never to ask for content it keeps out of the report
+- **THEN** the grounded review's instructions SHALL carry that writer part as a rule it judges the
+  draft against, and SHALL say never to ask for content that a rule excludes
 
-#### Scenario: Without client writer rules there is no context section
+#### Scenario: The grounded review gets the added-scope note last
+
+- **WHEN** the added-scope call named scope that the plan adds
+- **THEN** the grounded review's messages SHALL end with the instructions, the review request and the
+  added-scope note, each a system message
+
+#### Scenario: Without client writer rules there is no client writer section
 
 - **WHEN** the channel configures no client rule with a writer part
 - **THEN** the grounded review's instructions SHALL carry no `<client_writer_rules>` block and no

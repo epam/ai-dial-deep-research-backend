@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from dial_deep_research.app.playground.runner import PlaygroundRunner
 from dial_deep_research.app.preparation.runner import PrepAgentRunner
 from dial_deep_research.app.research.nodes import (
+    AddedScopeOutcome,
     ReportBudgetExhausted,
     ReportReviewOutcome,
     ReportRevisionFailure,
@@ -101,8 +102,45 @@ def test_research_keeps_only_the_activity_stage_when_hidden() -> None:
     runner._emit_report_revision_failed_stage(
         ReportRevisionFailure(failed_draft_number=2, delivered_draft_number=1, error="TimeoutError")
     )
+    runner._emit_added_scope_stage(
+        AddedScopeOutcome(added_scope="- related context", duration_seconds=2.0)
+    )
 
     assert choice.stage_titles == ["Looking for forecasts"]
+
+
+@pytest.mark.usefixtures("debug_stages_shown")
+@pytest.mark.parametrize(
+    ("outcome", "title", "body_part"),
+    [
+        (
+            AddedScopeOutcome(added_scope="- related context", duration_seconds=2.0),
+            "[ADDED SCOPE] the plan adds scope ✅ (2.00s)",
+            "- related context",
+        ),
+        (
+            AddedScopeOutcome(added_scope=None, duration_seconds=1.5),
+            "[ADDED SCOPE] the plan adds no scope ✅ (1.50s)",
+            "no call gets a note",
+        ),
+        (
+            AddedScopeOutcome(
+                added_scope=None, error="no answer within 30 s", duration_seconds=30.0
+            ),
+            "[ADDED SCOPE] failed ❌ (30.00s)",
+            "the LLM added-scope call failed (no answer within 30 s)",
+        ),
+    ],
+)
+def test_the_added_scope_stage(outcome: AddedScopeOutcome, title: str, body_part: str) -> None:
+    choice = ChoiceSpy()
+    runner = ResearchRunner(choice)  # type: ignore[arg-type]
+
+    runner._emit_added_scope_stage(outcome)
+
+    [stage] = choice.stages
+    assert stage.title == title
+    assert body_part in stage.body
 
 
 @pytest.mark.usefixtures("debug_stages_hidden")

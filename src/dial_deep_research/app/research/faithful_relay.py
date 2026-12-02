@@ -48,7 +48,8 @@ source-selection terms above, such as value, stated date and described period, a
   tense does not make the value observed.
 - **Statement about the evidence**: a sentence that says what the research covered, as a section's
   description may ask, that the sources do not give some evidence, or that the report does not
-  cover a topic. It states no fact from a source, so it needs no citation.
+  cover a topic. It states no fact from a source, so it needs no citation. When no source gives an
+  item, such a statement meets each rule that asks for that item.
 - **Certainty**: how firmly a source states a finding: as an established fact, a forecast, an
   expectation, a possibility, a condition or a scenario."""
 
@@ -77,16 +78,13 @@ Cite the source of every claim. A summary or a comparison carries the citations 
 rests on, or stands directly after them; a summary elsewhere, such as in an opening overview or a
 conclusion, repeats their citations. A sentence that can be neither cited nor built from cited
 claims, and is not a statement about the evidence, is left out. A fact from the description of a
-publication series, which has no citation form, names the series as its source in words. A cell of
-a table that combines sources needs no citation when a passage next to the table cites its source,
-as the rule "Every current value, with its own source" allows. A cell of a table that holds values
-from one source needs no citation when the title of the table cites that source.""",
+publication series, which has no citation form, names the series as its source in words. The rule
+"Tables of one source" says how a table cites its values.""",
         report_review_blind="""\
 A claim without a citation is a violation, unless it is a summary or a comparison of cited claims
 beside it, a fact that names a publication series as its source, a statement about the evidence, or
-a cell of a table whose source a passage right before or right after the table cites, or a cell of
-a table that holds values from one source and cites that source in its title. A sentence
-the draft labels as its own inference, synthesis or general background is a violation too.""",
+a table cell. The rule "Tables of one source" checks how a table cites its values. A sentence the
+draft labels as its own inference, synthesis or general background is a violation too.""",
     ),
     QualityRule(
         name="No conclusion that no source states",
@@ -128,10 +126,8 @@ convert figures.
 A comparison may judge two values at the precision of the less precise one, because a source can
 round a value for presentation. Write both values as their sources give them.""",
         report_review_blind="""\
-A figure without its unit, currency or scale word is a violation. Ask for the one that its source
-states, the series name included, or, where the source states none, for a sentence saying so. Never
-propose a unit. Whether a figure matches its source, and how many digits it has, are not yours to
-judge.""",
+A figure without its unit, currency or scale word is a violation. Never propose a unit. Whether a
+figure matches its source, and how many digits it has, are not yours to judge.""",
     ),
     QualityRule(
         name="Forecasts named as such",
@@ -203,11 +199,6 @@ product line stated for a whole industry.""",
 Where the source-selection rule "When to say that evidence is missing" requires a statement that
 evidence is missing, also say what the reader therefore cannot conclude. Never fill the gap with
 your own knowledge or with an inference.""",
-        report_review_blind="""\
-Each fact that the research question or the approved plan asks for must be answered or declared
-unavailable. A fact that the draft does neither is a violation. A plan item that names a source is
-answered when its fact is answered, from that source or from another. Exception: a fact that a rule
-excludes from the report. Leaving it out without comment is correct.""",
     ),
     QualityRule(
         name="Qualifying context next to its value",

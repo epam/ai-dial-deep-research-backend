@@ -155,8 +155,7 @@ class PrepTools:
                 ),
                 (
                     "human",
-                    f"Conversation so far:\n{conversation or '(none yet)'}\n\n"
-                    f"Current restatement of the request:\n{query}",
+                    prompts.render_query_review_request(conversation=conversation, query=query),
                 ),
             ]
             start = time.monotonic()
@@ -239,8 +238,9 @@ class PrepTools:
                 ("system", prompts.PLAN_REVIEW_SYSTEM.format(today_date=self._today)),
                 (
                     "human",
-                    f"Recorded plan:\n{_numbered(self.state.plan.steps)}\n\n"
-                    f"Conversation:\n{conversation}",
+                    prompts.PLAN_REVIEW_REQUEST.format(
+                        plan=_numbered(self.state.plan.steps), conversation=conversation
+                    ),
                 ),
             ]
             start = time.monotonic()

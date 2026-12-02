@@ -60,6 +60,12 @@ These definitions say what the rules below mean. They are not a rule or a check 
       the approved plan name no scenario. A forecast for that period is a near match, so the report
       gives it only when no observed value exists. When the user asks for a forecast, the forecast
       is the exact match, and an observed value is at most a near match.
+    - When the query and the approved plan ask for a forecast and name no scenario, the baseline
+      forecast is the exact match. When a baseline forecast exists, a value of another scenario is
+      supporting context. When no baseline forecast exists, a value of another scenario is a near
+      match.
+    - When the query or the approved plan asks for scenarios, the value of each scenario that it
+      asks for is a requested fact.
 
   The query or the approved plan can name another part. Example: a query that compares an
   institution's forecast with the consensus forecast names who states the forecast. The
@@ -73,8 +79,8 @@ These definitions say what the rules below mean. They are not a rule or a check 
   observed value.
 - **Exact match**: a value with the same indicator, unit, scope, geography, period and scenario as
   the requested fact. When the query or the approved plan names a definition or basis, an exact
-  match also has that definition or basis. A unit, a scenario, a definition or a basis that the
-  query and the approved plan do not name matches any value. A part that the source of the value
+  match also has that definition or basis. A unit, a definition or a basis that the query and the
+  approved plan do not name matches any value. A part that the source of the value
   does not state also matches. Exception: when the query and the approved plan ask for no
   forecast, a forecast for a period that has ended is a near match.
 
@@ -111,19 +117,22 @@ These definitions say what the rules below mean. They are not a rule or a check 
   matching series. One or more of its dimensions differ, or it has no value for the requested
   period. Examples for "the unemployment rate in Canada in 2025": a youth unemployment series, a
   series for the United States, and a Canada series that ends in 2023. A series of another
-  indicator is not a near-match series.
+  indicator is not a near-match series. A series that differs only in its scenario is not a
+  near-match series. The term "Scenario" says what its values are.
 - **Value**: a figure, or a finding in words, that a source gives.
 - **Kind of source**: publications or datasets.
 - **Values for the same requested fact**: two values that match the same requested fact and agree
   with each other on all their parts. When the query or the approved plan names a definition or
   basis, they also agree on it. Example: a baseline value and an adverse-scenario value for
-  the same year are not values for the same requested fact.
+  the same year are not values for the same requested fact. A figure that relates values for
+  different requested facts, such as the difference between two growth rates, merges no values.
 - **Stated date**: the date when the source gave the value.
   - For a publication, the stated date is the publication date in the document metadata.
     An edition name, for example an issue number such as "No. 5/2025", is not a stated date.
   - For a dataset value, the stated date is the date of the last update of the dataset.
 - **Described period**: the period that the value is about. Example: a GDP forecast for 2027 that a
-  source gave in 2025 has the stated date 2025 and the described period 2027.
+  source gave in 2025 has the stated date 2025 and the described period 2027. A year column or a
+  row label of a table gives the described period of each value in its row or column.
 - **Earlier value**: a value for the same requested fact that a current value supersedes. Example:
   the 2027 GDP forecast of the May edition, when the June edition also gives a 2027 forecast. A
   value that a publication quotes as its own earlier value is an earlier value too. Example: the
@@ -241,16 +250,21 @@ requested fact that research did not search for is a gap. A value for one reques
 supersedes a value for another requested fact, so a value for one requested fact does not close
 the gap of another.""",
         report_writer=f"""\
-- Answer each requested fact that the query and the approved plan ask for. These are not requested
+- Give each requested fact that the query and the approved plan ask for. These are not requested
   facts:
   - the later plans of research review. They are the retrieval steps that research took;
   - the part of a plan item that says where or how to search, such as a source or a kind of source
-    to check. The values that the search found answer the plan item.
+    to check. The values that the search found are the values for the plan item.
 - The other rules apply to each requested fact separately. A value for one requested fact never
   supersedes a value for another requested fact. Example: a query compares the IMF forecast of
   euro-area GDP growth for 2026 with the consensus forecast. Give the latest IMF forecast and the
   latest consensus forecast, also when they have different stated dates.
 - When research found no value for a requested fact, follow the rule "{_MISSING_EVIDENCE}".""",
+        report_review_blind="""\
+Each fact that the research question or the approved plan asks for must be given or declared
+unavailable. A fact that the draft does neither is a violation. A plan item that names a source is
+given when its fact is given, from that source or from another. Exception: a fact that a rule
+excludes from the report. Leaving it out without comment is correct.""",
     ),
     QualityRule(
         name="Every current value, with its own source",
@@ -270,18 +284,9 @@ sources that can disagree, because such a search has no end.""",
   each with its own citation.
 - Cite each value. The citation identifies its source, so do not name the source in the text.
   Exceptions: when one sentence or phrase gives values from two or more sources, name the source of
-  each value, so that the reader can tell which value comes from which source. The title of a table
-  of one source names its source.
+  each value, so that the reader can tell which value comes from which source.
 - When two values are measured differently, give the qualifying context of each value next to
   it. Example: "on the national definition" and "on the ILO definition".
-- A table gives values from one source. Never put values from two or more sources in one table,
-  unless the query or the approved plan explicitly asks to present the answer as a table. Only
-  that request allows a table that combines sources. In such a table, make clear which source
-  gives each value:
-  - Prefer a passage right before or right after the table. The passage says which values come
-    from which source, and cites each source. The values in the table then need no citation of
-    their own. Citations in many cells make a table hard to read.
-  - Otherwise, cite the source in each cell.
 - Give a cause for a difference only when a source says that this cause explains the difference
   between these values. If not, do not say why the values are different. Do not write that the
   sources do not explain the difference, unless the query or the approved plan asks for the cause
@@ -298,21 +303,17 @@ sources that can disagree, because such a search has no end.""",
     "{_SUPPORTING_CONTEXT}");
   - the query or the approved plan asks to omit it (the rule "{_SUPPORTING_CONTEXT}").
 - Give each value that you keep with its own citation. Do this also when two values are the same
-  figure. Do not put two or more citations on one figure. Exceptions: a value in a table that a
-  passage next to the table attributes to its source, and a value in a table that holds values from
-  one source and cites that source in its title.""",
+  figure. Do not put two or more citations on one figure. Exception: a value in a table. The rule
+  "Tables of one source" says how a table cites its values.""",
         report_review_blind="""\
 Check each pair of values that the draft gives for the same requested fact:
-- Each value has its own citation. Exceptions: a value in a table that a passage right before or
-  right after the table attributes to its source, with a citation, and a value in a table that holds
-  values from one source and cites that source in its title.
+- Each value has its own citation. Exception: a value in a table. The rule "Tables of one source"
+  checks how a table cites its values.
 - The draft does not average the two values.
 - The draft does not give a range that includes the two values.
 
 One figure with two or more citations is a violation. Do not ask for a cause of the difference,
-unless the query or the approved plan asks for it. A figure computed from values for different
-requested facts, for example the difference between two growth rates, merges no values. This
-check does not cover it.""",
+unless the query or the approved plan asks for it.""",
     ),
     QualityRule(
         name=_LATEST_VALUE,
@@ -467,21 +468,18 @@ research gets the date. A value that the report can use, without its described p
 until research makes a reasonable attempt (the rule "{_MISSING_EVIDENCE}").""",
         report_writer="""\
 - Give the described period of each value.
-- The citation popup of each source shows its stated date. So do not write the stated date in the
-  text, unless the answer needs it. Example: the query or the approved plan asks how a value was
-  revised. Exception: the title of a table of one source gives the stated date of its source.
-- When you write a stated date in the text, take it only from the metadata of the source: the
+- The citation popup of each source shows its stated date. So do not write the stated date in a
+  sentence, unless the answer needs it. Example: the query or the approved plan asks how a value
+  was revised.
+- When you write a stated date, take it only from the metadata of the source: the
   publication date of a publication in the findings, or the last update of a dataset in the
   findings or the data sources. Never take a
   date from the page text or a page image, and never infer one.
 - Example: a dataset and a publication both give a forecast for 2027. Cite the two values, each
   with its own citation, and give the period 2027 in the text.""",
         report_review_blind="""\
-- A value without its described period is a violation.
-- Do not ask for the stated date of a value. Its citation shows it. A stated date in the title of a
-  table of one source is not a violation.
-- A year column or a row label in a table gives the described period of each value in it. Do not
-  ask to mark such values as historical or actual.""",
+A value without its described period is a violation. Do not ask for the stated date of a value.
+Its citation shows it.""",
     ),
     QualityRule(
         name=_NEAREST_MATCHES,
@@ -546,8 +544,9 @@ query of a near-match series.""",
   States rate for 2025. It is not a violation when the draft names such a series, says how it
   differs and cites the dataset, but gives no value from it. It is also not a violation when the
   series differs from the requested fact only in its unit and the draft states the unit. Such a
-  value can be an exact match. It is also not a violation when the value is a forecast for a
-  period that has ended and the draft says that it is a forecast.""",
+  value can be an exact match. It is also not a violation when the series differs only in its
+  scenario. It is also not a violation when the value is a forecast for a period that has ended
+  and the draft says that it is a forecast.""",
     ),
     QualityRule(
         name=_MISSING_EVIDENCE,
@@ -575,10 +574,8 @@ not a gap.""",
 - When one source gives a requested fact, do not say that another source of the same kind does
   not give it.""",
         report_review_blind="""\
-- When the draft says that the sources do not give an item, accept this statement for each check
-  that asks for that item. Do not report it as a violation.
-- A statement that names the datasets as sources that do not give a requested fact is a violation.
-  A statement about all the sources together is not. Exception: a statement of what a dataset
-  gives for each part that differs from a requested fact, with the dataset cited.""",
+A statement that names the datasets as sources that do not give a requested fact is a violation.
+A statement about all the sources together is not. Exception: a statement of what a dataset gives
+for each part that differs from a requested fact, with the dataset cited.""",
     ),
 )

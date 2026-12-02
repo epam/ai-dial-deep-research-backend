@@ -2,8 +2,8 @@
 uses each term with its source's meaning and one term per concept.
 
 The rule "Glossary terms" the writer and the blind review follow is `GLOSSARY_TERMINOLOGY_RULE`
-in `prompts.py`. These rules add the research agent's search under glossary terms and the boundary
-between a glossary term and a source's term, both rendered only on a channel that configures a
+in `prompts.py`, which also says when a source's term names a glossary concept. These rules add the
+research agent's search under glossary terms, rendered only on a channel that configures a
 glossary, and the rule on accurate and consistent terms, which every channel gets. That rule is
 judged by the grounded review, because whether a term keeps its source's meaning shows only against
 the source.
@@ -52,11 +52,5 @@ question about GDP adjusted for inflation as "real GDP", and the other way round
 with the whole definition: a long query matches too many unrelated pages. The glossary is the
 `Glossary terms:` part of the data sources below, plus the terms that the glossary tools
 returned.""",
-    ),
-    QualityRule(
-        name="Glossary terms and source terms",
-        report_writer="""\
-Use a glossary term in place of a source's term only when both name exactly the same concept. If
-you are not sure, keep the source's term.""",
     ),
 )

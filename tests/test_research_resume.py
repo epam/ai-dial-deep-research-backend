@@ -159,6 +159,7 @@ def _snapshot_dict(**overrides: Any) -> dict[str, Any]:
         reports=[],
         report_reviews=[],
         report_revision_failed=False,
+        added_scope=None,
         data_queries=encode_data_queries(_records()),
     )
     return {**snapshot.model_dump(mode="json"), **overrides}
@@ -449,6 +450,7 @@ def test_the_resumed_state_fills_every_channel_from_the_snapshot() -> None:
         reports=["Draft one.", "Draft two."],
         report_reviews=[_review_round(1, "Shorten the summary.").model_dump(mode="json")],
         report_revision_failed=False,
+        added_scope=None,
     )
     resumed = read_snapshot(raw, current_plan_id=_PLAN_ID)
     assert isinstance(resumed, ResumableSnapshot)
@@ -506,6 +508,7 @@ def _channels() -> dict[str, Any]:
         "reports": [],
         "report_reviews": [],
         "report_revision_failed": False,
+        "added_scope": None,
     }
 
 
@@ -628,6 +631,7 @@ def _compile_research_graph(monkeypatch: pytest.MonkeyPatch, **overrides: Any) -
         "emit_research_budget_exhausted": lambda _outcome: None,
         "emit_report_review_result_stage": lambda _outcome: None,
         "emit_report_revision_failed": lambda _outcome: None,
+        "emit_added_scope_stage": lambda _outcome: None,
         "emit_report_budget_exhausted": lambda _outcome: None,
         "emit_activity": lambda _title: None,
     }
@@ -917,6 +921,7 @@ async def test_every_research_state_channel_survives_the_save_and_the_resume() -
         reports=["Draft one.", "Draft two."],
         report_reviews=[_review_round(1, "Shorten the summary.")],
         report_revision_failed=True,
+        added_scope="- “the inflation and unemployment forecasts as background”",
     )
     assert all(state.values()), "every channel needs a value that no default could equal"
     progress = CapturedProgress(

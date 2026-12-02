@@ -14,9 +14,12 @@ The removal rule SHALL be a generic quality rule (see **source-selection**) with
 report writer and the blind review, rendered as a block of its own in those two steps' prompts. It
 SHALL govern every removal, whichever rule asks for it, a client rule included. A rule that
 excludes content SHALL hold even when the research question, the approved plan or a review asks for
-that content. The grounded review reads the client rules' writer parts so that it does not ask for
-excluded content, and the writer keeps it out if a review asks anyway (see **faithful-relay**,
-"The grounded review checks the draft against the sources").
+that content. The rule's writer part names the research question and the plan; a review is covered
+by the revision request, which makes the writer follow a rule over an item that conflicts with it
+(see **report-composition**), and by the instruction on how to write a violation, which tells both
+reviews never to ask for content that a rule excludes. The grounded review judges the draft against
+the client rules' writer parts, so it knows what they exclude (see **faithful-relay**, "The grounded
+review checks the draft against the sources").
 
 The blind review judges it, because a rule that excludes content is checked by its blind part, so
 the blind review is the review that knows what is excluded.
@@ -44,8 +47,7 @@ The writer's rule that the report does not explain a declined part of a request 
 **source-selection**, "The rules and the existing prompt text do not contradict each other") SHALL
 stay as it is, with no exception for excluded content. The writer's list of rules that outrank the
 request SHALL name the rules that exclude content, so that the report request's "covering the
-research question and every item of the approved plan" never reads as an order to cover an excluded
-topic.
+research question and the approved plan" never reads as an order to cover an excluded topic.
 
 #### Scenario: The outrank list names the exclusion rules
 
