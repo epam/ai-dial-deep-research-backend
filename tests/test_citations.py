@@ -623,6 +623,85 @@ def test_a_title_for_a_document_that_resolved_no_url_changes_nothing() -> None:
     assert converted.text == "A claim. [doc 999, page 1]"
 
 
+_PUBLISHED = "2025-11-20"
+
+
+def _convert_dated(
+    text: str, *, titles: dict[int, str], dates: dict[int, str], budget: int | None = None
+):
+    return convert_citations(
+        text,
+        document_urls=_URLS,
+        document_titles=titles,
+        document_dates=dates,
+        pill_title_max_chars=budget,
+        make_tag_id=_tag_ids(),
+    )
+
+
+def test_a_documents_publication_date_is_on_the_card_and_on_the_pill() -> None:
+    body = (
+        _convert_dated("A claim. [doc 101, page 13]", titles={101: _TITLE}, dates={101: _PUBLISHED})
+        .annotations[0]
+        .body
+    )
+    assert (
+        body.title == body.source.attachment.title == f"{_TITLE}, page 13 - published {_PUBLISHED}"
+    )
+
+
+def test_an_untitled_document_with_a_date_keeps_the_marker_label_and_the_date() -> None:
+    body = (
+        _convert_dated("A claim. [doc 101, page 13]", titles={}, dates={101: _PUBLISHED})
+        .annotations[0]
+        .body
+    )
+    assert (
+        body.title == body.source.attachment.title == f"doc 101, page 13 - published {_PUBLISHED}"
+    )
+
+
+def test_a_document_without_a_date_has_no_date_in_its_title() -> None:
+    converted = _convert_dated(
+        "A claim. [doc 101, page 2] [doc 102, page 4]",
+        titles={101: _TITLE, 102: "Other publication"},
+        dates={101: _PUBLISHED},
+    )
+    assert [annotation.body.title for annotation in converted.annotations] == [
+        f"{_TITLE}, page 2 - published {_PUBLISHED}",
+        "Other publication, page 4",
+    ]
+    assert converted.annotations[1].body.source.attachment.title == "Other publication, page 4"
+
+
+def test_the_publication_date_is_carried_as_the_metadata_gives_it() -> None:
+    body = (
+        _convert_dated(
+            "A claim. [doc 101, page 1]",
+            titles={101: _TITLE},
+            dates={101: "2025-11-20T00:00:00"},
+        )
+        .annotations[0]
+        .body
+    )
+    assert body.title == f"{_TITLE}, page 1 - published 2025-11-20T00:00:00"
+
+
+def test_the_pill_budget_never_cuts_the_publication_date() -> None:
+    body = (
+        _convert_dated(
+            "A claim. [doc 101, page 1]",
+            titles={101: _LONG_TITLE},
+            dates={101: _PUBLISHED},
+            budget=20,
+        )
+        .annotations[0]
+        .body
+    )
+    assert body.title == f"{_LONG_TITLE}, page 1 - published {_PUBLISHED}"
+    assert body.source.attachment.title == f"A publication title…, page 1 - published {_PUBLISHED}"
+
+
 # --- dataset citations --------------------------------------------------------------------------
 
 

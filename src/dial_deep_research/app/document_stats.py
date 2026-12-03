@@ -236,16 +236,17 @@ async def _list_documents(
 
 
 async def fetch_document_stats(
-    client: MultiServerMCPClient, *, server_name: str, config: DocumentStats
+    client: MultiServerMCPClient, *, server_name: str, config: DocumentStats, date_key: str
 ) -> DocumentStatsFetch:
-    """List the documents and render their statistics. No failure raises: an incomplete listing
-    gives the failure text and no statistics. Cancellation propagates."""
+    """List the documents and render their statistics, reading each document's publication date
+    under `date_key`. No failure raises: an incomplete listing gives the failure text and no
+    statistics. Cancellation propagates."""
     started_at = time.monotonic()
     listing = await _list_documents(client, server_name=server_name, config=config)
     statistics = (
         compute_document_stats(
             listing.documents,
-            date_key=config.document_date_key,
+            date_key=date_key,
             type_key=config.document_type_key,
         )
         if listing.documents is not None

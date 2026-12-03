@@ -111,10 +111,11 @@ DOCUMENT_IDS_PLACEHOLDER = "{document_ids}"
 
 
 class DocumentMetadataSource(BaseModel):
-    """Where a report's document titles come from: which server, which resource, which key.
+    """Where a report's document titles and dates come from: which server, resource and keys.
 
-    The three travel together because none of them is usable alone, and the citation step wants
-    one value rather than three that could disagree.
+    They travel together because the server, the resource and the title key are not usable alone,
+    and the citation step wants one value rather than several that could disagree. The date key is
+    optional: without it, no document card carries a publication date.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -122,6 +123,7 @@ class DocumentMetadataSource(BaseModel):
     server_name: str
     resource_template: str
     title_key: str
+    date_key: str | None = None
 
 
 class ReferenceColumn(BaseModel):
@@ -215,17 +217,25 @@ class DocumentStats(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_a_date_key(cls, data: Any) -> Any:
+        """The statistics read the server's `document_date_key`, which the citation card reads
+        too. An admin who sets the key here gets an error that names where it goes."""
+        if isinstance(data, dict) and "document_date_key" in data:
+            raise ValueError(
+                "document_stats does not take document_date_key: set document_date_key on the"
+                " generic_rag server entry, where the document statistics and the citation card"
+                " both read it"
+            )
+        return data
+
     list_documents_tool: str = Field(
         min_length=1,
         description="Name of the server's tool that lists the indexed documents with their"
         ' metadata. The application calls it with {"offset": <n>, "limit": <page_size>} and reads'
         " total_count and results from its answer, the shape of the Generic RAG list_documents"
         " tool.",
-    )
-    document_date_key: str = Field(
-        min_length=1,
-        description="The metadata key that holds a document's publication date, for example"
-        " publication_date. A value that is not an ISO 8601 date, or a date and time, is ignored.",
     )
     document_type_key: str | None = Field(
         default=None,
@@ -374,6 +384,16 @@ class MCPClientSettings(BaseModel):
         " it together with document_metadata_resource, which is required on a generic_rag server;"
         " only a generic_rag server may set either.",
     )
+    document_date_key: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Key holding a document's publication date in this channel's metadata, for"
+        " example publication_date. With it, the popup card and the pill of a document citation"
+        " show the publication date as the metadata gives it, and the document statistics read"
+        " their dates under it. A value that is not an ISO 8601 date, or a date and time, counts"
+        " for no statistics. Without it, no card or pill shows a publication date, and"
+        " document_stats cannot be set. Only a generic_rag server may set it.",
+    )
 
     list_datasets_tool: str | None = Field(
         default=None,
@@ -422,7 +442,8 @@ class MCPClientSettings(BaseModel):
         f" type when document_type_key is set. It requests at most {MAX_DOCUMENT_PAGES} pages. When"
         f" a page cannot be listed, or {MAX_DOCUMENT_PAGES} pages do not reach the total, the models are told for that turn that the"
         " list of documents could not be obtained. Without it, the application makes no document"
-        " call. The list tool need not appear in tools_to_include. Only a generic_rag server may"
+        " call. The publication dates are read under document_date_key, which must be set with"
+        " it. The list tool need not appear in tools_to_include. Only a generic_rag server may"
         " set it.",
     )
 
@@ -464,6 +485,7 @@ class MCPClientSettings(BaseModel):
             server_name=self.server_name,
             resource_template=self.document_metadata_resource,
             title_key=self.document_title_key,
+            date_key=self.document_date_key,
         )
 
     @property
@@ -657,12 +679,30 @@ class MCPClientSettings(BaseModel):
 
     @model_validator(mode="after")
     def _validate_document_stats(self) -> MCPClientSettings:
-        """Only the document server may configure document statistics: it serves the documents."""
+        """Only the document server may configure document statistics: it serves the documents.
+        The statistics report publication dates, so they need the server's date key."""
         if self.server_type != "generic_rag" and self.document_stats is not None:
             raise ValueError(
                 f"server {self.server_name!r} is {self.server_type}, and only a generic_rag server"
                 " may configure document statistics: the documents are served by the document"
                 " server"
+            )
+        if self.document_stats is not None and self.document_date_key is None:
+            raise ValueError(
+                f"server {self.server_name!r} sets document_stats and no document_date_key: the"
+                " statistics report the documents' publication dates, which they read under"
+                " document_date_key"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_document_date_key(self) -> MCPClientSettings:
+        """Only the document server may name a date key: the dates are of its documents."""
+        if self.server_type != "generic_rag" and self.document_date_key is not None:
+            raise ValueError(
+                f"server {self.server_name!r} is {self.server_type}, and only a generic_rag server"
+                " may set document_date_key: the publication dates are of the documents the"
+                " document server serves"
             )
         return self
 
