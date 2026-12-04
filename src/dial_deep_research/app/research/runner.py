@@ -48,6 +48,7 @@ from dial_deep_research.app.data_sources import DataSources
 from dial_deep_research.app.glossary import read_definitions, read_term_list
 from dial_deep_research.app.history import CrossTurnPrepState
 from dial_deep_research.app.mcp_tools import load_mcp_tools
+from dial_deep_research.app.phrase_guard import PhraseGuard
 from dial_deep_research.app_properties import (
     ApplicationProperties,
     ServerGlossary,
@@ -108,6 +109,7 @@ from .references import (
     document_rows,
     glossary_rows,
 )
+from .report_guard import report_guard_sources
 from .report_length import LENGTH_EXEMPTIONS
 from .snapshot import RESUME_POINT_NODES, CapturedProgress, ResumableSnapshot, ResumePoint
 from .state import build_initial_state, build_resumed_state
@@ -470,6 +472,7 @@ class ResearchRunner:
             references_tables=properties.references_tables,
             glossary=glossary,
             data_sources=data_sources,
+            phrase_guard=PhraseGuard(rules=properties.prompts.client_rules),
         )
 
     async def _stream_graph(
@@ -540,13 +543,15 @@ class ResearchRunner:
         references_tables: Sequence[ServerReferencesTable],
         glossary: ServerGlossary | None,
         data_sources: DataSources,
+        phrase_guard: PhraseGuard | None = None,
     ) -> None:
         """Post-process the settled report, append it to the choice, and emit its annotations.
 
         Drafts stay out of the transcript, so a rejected one is never re-sent to a model; each
         draft is persisted in the research record's `reports`, as the writer wrote it. What is
-        appended is the draft the loop settled on, after the citation step, and that delivered
-        text goes to the assistant content alone: no message of it is persisted. The
+        appended is the draft the loop settled on, after the phrase guard of `phrase_guard` and
+        the citation step, and that delivered text goes to the assistant content alone: no
+        message of it is persisted. The
         annotations follow the content: the client reads them off a finished message, and a
         marker tag no annotation claims is shown to the reader as text.
 
@@ -558,10 +563,16 @@ class ResearchRunner:
             self._close_activity(Status.COMPLETED)
             return
 
+        draft = self._report
+        if phrase_guard is not None and phrase_guard.active:
+            draft = await self._guard_report(
+                draft, guard=phrase_guard, lookups=lookups, data_sources=data_sources
+            )
+
         started_at = time.monotonic()
         try:
             delivery = await self._run_citation_step(
-                self._report,
+                draft,
                 file_sharing_tool=file_sharing_tool,
                 configured_tool_name=configured_tool_name,
                 lookups=lookups,
@@ -579,8 +590,7 @@ class ResearchRunner:
             # them; the draft goes out as the review settled it.
             self._warn_citation_failure(kind=_KIND_CITATION_STEP_FAILED, error=error)
             delivery = _ReportDelivery(
-                text=self._report,
-                markers_left=_count_markers(self._report, glossary=glossary is not None),
+                text=draft, markers_left=_count_markers(draft, glossary=glossary is not None)
             )
         except BaseException:
             # A cancelled turn. The stage closes as failed, as the graph's does.
@@ -614,6 +624,34 @@ class ResearchRunner:
             )
         except Exception as error:
             _warn_delivery_failure(step="citation_log_record", error=error)
+
+    async def _guard_report(
+        self,
+        draft: str,
+        *,
+        guard: PhraseGuard,
+        lookups: CitationLookups,
+        data_sources: DataSources,
+    ) -> str:
+        """The settled draft with each use of a forbidden phrase kept or reworded.
+
+        It runs on whichever draft the loop settled on: an approved one, the last permitted
+        version that went unreviewed, or the previous draft after a failed revision. Its failure
+        delivers the draft as the loop settled it.
+        """
+        try:
+            sources = await report_guard_sources(
+                draft,
+                lookups=lookups,
+                catalogue=data_sources.catalogue,
+                data_sources=data_sources.text,
+                transcript=self._messages,
+            )
+            outcome = await guard.check([draft], sources=sources)
+            return outcome.texts[0]
+        except Exception as error:
+            _warn_delivery_failure(step="phrase_guard", error=error)
+            return draft
 
     async def _run_citation_step(
         self,

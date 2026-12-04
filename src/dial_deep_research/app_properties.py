@@ -11,6 +11,7 @@ artifact of the same schema, kept in sync by `scripts/dump_app_schema.py`.
 from __future__ import annotations
 
 import json
+import re
 from copy import deepcopy
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -785,6 +786,27 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
 ]
 
 
+# What may stand between the words of a forbidden phrase: white space, including a line break, a
+# hyphen, a soft hyphen, and the Unicode hyphens and dashes.
+PHRASE_WORD_SEPARATORS = r"[\s\-\u00ad\u2010-\u2015]+"
+
+
+def phrase_words(text: str) -> list[str]:
+    """The words of a phrase or a name, split where white space, hyphens or dashes stand."""
+    return [word for word in re.split(PHRASE_WORD_SEPARATORS, text.strip()) if word]
+
+
+def phrase_key(text: str) -> str:
+    """The words of a phrase in one spelling, so that two spellings of one phrase compare equal."""
+    return " ".join(word.casefold() for word in phrase_words(text))
+
+
+def phrase_pattern(text: str, *, ignore_case: bool) -> re.Pattern[str]:
+    """`text` as whole words, with any separator of `PHRASE_WORD_SEPARATORS` between its words."""
+    body = PHRASE_WORD_SEPARATORS.join(re.escape(word) for word in phrase_words(text))
+    return re.compile(rf"(?<!\w){body}(?!\w)", re.IGNORECASE if ignore_case else 0)
+
+
 class RuleStep(StrEnum):
     """The research steps a quality rule can instruct. Each value is the rule's field for it."""
 
@@ -848,6 +870,24 @@ class QualityRule(BaseModel):
         " on removing excluded content and the check that every fact of the question is answered"
         " both rely on it. Set at most one of report_review_blind and report_review_grounded.",
     )
+    forbidden_phrases: list[str] = Field(
+        default_factory=list,
+        description="Phrases that the report must not use, for a rule about a term the channel"
+        " never uses. Before Deep Research delivers the report, it looks for each phrase, ignoring"
+        " case and treating spaces, line breaks, hyphens and dashes between its words alike. A"
+        " small model then rewords each sentence that uses a phrase as this rule's report_writer"
+        " part says. A phrase stays only in the name of a source: a publication, a publication"
+        " series, a dataset or a data series. It does not stay in a quotation, also when the"
+        " sources or the user wrote the phrase. The research query and the plan are not checked."
+        " Set report_writer with it. Only client rules set it.",
+    )
+    allowed_names: list[str] = Field(
+        default_factory=list,
+        description="Names that hold one of this rule's forbidden phrases and always stay as"
+        " written, such as the name of a dataset, a data series or a publication. Write each name"
+        " exactly as the sources write it, in the same case. The names of the channel's datasets"
+        " and the titles of the documents a report cites need no entry here.",
+    )
 
     def part(self, step: RuleStep) -> str | None:
         """The rule's instruction to `step`, or `None` when it gives that step none."""
@@ -877,6 +917,41 @@ class QualityRule(BaseModel):
                 f"quality rule {self.name!r} sets no part; set at least one of"
                 f" {[step.value for step in RuleStep]}"
             )
+        return self
+
+    @field_validator("forbidden_phrases")
+    @classmethod
+    def _validate_phrases(cls, value: list[str]) -> list[str]:
+        keys = [phrase_key(phrase) for phrase in value]
+        if any(not key for key in keys):
+            raise ValueError("every forbidden phrase must hold at least one word")
+        duplicates = sorted({key for key in keys if keys.count(key) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate forbidden phrase(s): {duplicates}")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_phrase_rule(self) -> QualityRule:
+        if self.allowed_names and not self.forbidden_phrases:
+            raise ValueError(
+                f"quality rule {self.name!r} sets allowed_names without forbidden_phrases"
+            )
+        if self.forbidden_phrases and self.report_writer is None:
+            # The rewording follows the writer part, so a rule with phrases needs it.
+            raise ValueError(
+                f"quality rule {self.name!r} sets forbidden_phrases without report_writer, which"
+                " says what to write instead"
+            )
+        for name in self.allowed_names:
+            # A name without a phrase exempts nothing, so it is a mistake in the configuration.
+            if not any(
+                phrase_pattern(phrase, ignore_case=True).search(name)
+                for phrase in self.forbidden_phrases
+            ):
+                raise ValueError(
+                    f"allowed name {name!r} holds none of the forbidden phrases of quality rule"
+                    f" {self.name!r}"
+                )
         return self
 
     @model_validator(mode="after")
@@ -925,6 +1000,17 @@ class Prompts(BaseModel):
         duplicates = sorted({name for name in names if names.count(name) > 1})
         if duplicates:
             raise ValueError(f"duplicate client rule name(s): {duplicates}")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_unique_forbidden_phrases(self) -> Prompts:
+        # Two rules for one phrase could ask for two different replacements.
+        keys = [
+            phrase_key(phrase) for rule in self.client_rules for phrase in rule.forbidden_phrases
+        ]
+        duplicates = sorted({key for key in keys if keys.count(key) > 1})
+        if duplicates:
+            raise ValueError(f"forbidden phrase(s) set by more than one client rule: {duplicates}")
         return self
 
 

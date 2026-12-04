@@ -606,6 +606,22 @@
                 "default": null,
                 "description": "What the grounded review checks for this rule. It sees the draft and the research findings, so a check may compare the report with its sources. It also judges the draft against the client rules' writer parts, but is not shown the blind parts, so a check that keeps content out of the report belongs in report_review_blind, where the rule on removing excluded content and the check that every fact of the question is answered both rely on it. Set at most one of report_review_blind and report_review_grounded.",
                 "title": "Report Review Grounded"
+              },
+              "forbidden_phrases": {
+                "description": "Phrases that the report must not use, for a rule about a term the channel never uses. Before Deep Research delivers the report, it looks for each phrase, ignoring case and treating spaces, line breaks, hyphens and dashes between its words alike. A small model then rewords each sentence that uses a phrase as this rule's report_writer part says. A phrase stays only in the name of a source: a publication, a publication series, a dataset or a data series. It does not stay in a quotation, also when the sources or the user wrote the phrase. The research query and the plan are not checked. Set report_writer with it. Only client rules set it.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Forbidden Phrases",
+                "type": "array"
+              },
+              "allowed_names": {
+                "description": "Names that hold one of this rule's forbidden phrases and always stay as written, such as the name of a dataset, a data series or a publication. Write each name exactly as the sources write it, in the same case. The names of the channel's datasets and the titles of the documents a report cites need no entry here.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Allowed Names",
+                "type": "array"
               }
             },
             "required": [

@@ -228,7 +228,7 @@ flowchart TD
   non-streaming request, whose state the SDK drops; and the refusal of a conversation whose report
   was delivered.
 - **A turn never fails once its report is written.** Every step after the report loop settled a
-  draft absorbs its own failure and logs one WARNING: the citation step, appending the report, the
+  draft absorbs its own failure and logs one WARNING: the phrase guard, the citation step, appending the report, the
   annotations, the citation log record and the final save, which makes no files call and saves the
   closing state when the full state cannot be saved.
 
@@ -486,7 +486,7 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   writes the first draft and every revision, branching on whether a draft already exists.
   Research-agent, research-review and report-review output never become assistant content;
   research-agent tool calls surface as timed DIAL debug stages. What reaches the user is that draft
-  after the delivery step below, the one permitted transformation between the two.
+  after the delivery steps below, the only permitted transformations between the two.
 - **The added scope**: before the first draft, the report node makes one more LLM call. It gets
   only the research query and the approved plan, and it names what the plan asks for that the
   query does not, or answers "None". When it names something, the writer of every draft and both
@@ -496,6 +496,15 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   keeps its cached prefix. "None" adds no message. A call that fails or gives no answer within 30
   seconds adds no message either, and the report goes on. Revisions and a resumed run reuse the
   stored answer. A debug stage, `[ADDED SCOPE]`, shows the answer or why there is none.
+- **Phrase guard** (`ResearchRunner._guard_report`, `app/phrase_guard.py`,
+  `app/research/report_guard.py`): on a channel whose client rules forbid a phrase, it runs once
+  per turn on the settled draft, before the citation step, whichever exit the report loop took: an
+  approved draft, the last version that went unreviewed, or the previous draft after a failed
+  revision. Code finds each use and splits the draft into sentences, headings and table cells; only
+  the parts with a use outside a known source name go to a small model, which keeps or rewords
+  each; code checks each answer. A phrase stays only in a source name, not in a quotation. The
+  drafts in `reports` stay as the writer wrote them, and the query and the plan are not checked.
+  The [forbidden-phrases](../openspec/specs/forbidden-phrases/spec.md) spec owns the rules.
 - **Report delivery** (`ResearchRunner._deliver_report`, `app/research/citations.py`,
   `app/research/references.py`, `app/research/file_sharing.py`,
   `app/research/document_metadata.py`,
