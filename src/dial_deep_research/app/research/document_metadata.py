@@ -8,9 +8,10 @@ contract that resource must satisfy is stated by the report-citations capability
 depends on nothing else about it.
 
 What comes back is each document's metadata object as the channel stores it, and the caller reads
-out of it the keys it was configured with: the title key for a label, a table column's key for a
-row's cell. Reading it once for both is what keeps a pill's title and its row's first cell the
-same fact rather than two lookups that can disagree.
+out of it the keys it was configured with: the title key for a label, the date key for a card's
+publication date, a table column's key for a row's cell. Reading it once for all of them is what
+keeps a pill's title and its row's first cell the same fact rather than two lookups that can
+disagree.
 
 A resource rather than a tool, because application code picks the moment and the ids, the answer
 is the same for every caller within a channel, and the read changes nothing on the server. It
@@ -96,19 +97,20 @@ async def read_document_metadata(
         raise DocumentMetadataError(KIND_METADATA_UNREADABLE) from error
 
 
-def read_titles(metadata: Mapping[int, Mapping[str, Any]], *, title_key: str) -> dict[int, str]:
-    """The title of every document carrying a usable one under `title_key`, by document id.
+def read_text_values(metadata: Mapping[int, Mapping[str, Any]], *, key: str) -> dict[int, str]:
+    """The value under `key` of every document carrying a usable one, by document id, unchanged.
 
-    Only a non-empty string counts, so a null, a number or an empty value reads as no title rather
-    than as a label the reader cannot use. A document with no usable title is simply absent, and
-    its citations keep the label their marker carried.
+    Used for a title and for a publication date. Only a non-empty string counts, so a null, a
+    number or an empty value reads as no value rather than as a label the reader cannot use. A
+    document with no usable value is simply absent: its citations keep the label their marker
+    carried, or their card carries no date.
     """
-    titles: dict[int, str] = {}
+    values: dict[int, str] = {}
     for document_id, fields in metadata.items():
-        title = fields.get(title_key)
-        if isinstance(title, str) and title.strip():
-            titles[document_id] = title
-    return titles
+        value = fields.get(key)
+        if isinstance(value, str) and value.strip():
+            values[document_id] = value
+    return values
 
 
 def _parse_single_json_object(blobs: Sequence[Blob]) -> Any:

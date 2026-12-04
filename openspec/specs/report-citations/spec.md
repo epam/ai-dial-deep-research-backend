@@ -567,6 +567,37 @@ agent's tools for this to hold.
 - **THEN** the configuration SHALL be rejected (see **application-config-schema**), so no turn is
   ever served with document citations labelled from their markers by configuration
 
+### Requirement: A cited document's publication date comes from the same metadata read
+
+A document's card and pill show its publication date when one resolved. The publication date is a
+publication's stated date (see **source-selection**). The app SHALL take it from the document-metadata read that gives the titles,
+and SHALL make no other read for it.
+
+**The key comes from configuration.** A `generic_rag` server MAY name the metadata key holding a
+document's publication date (**application-config-schema** owns the field). When the server names no
+date key, no document card or pill carries a date. There SHALL be no default key and no discovery by
+convention: the app SHALL NOT infer the key from a key's name or from a value's shape.
+
+**The date**: the configured date key's value within a document's metadata object, when present and
+a non-empty string. The app SHALL NOT fall back to another key, and SHALL NOT parse, validate or
+reformat the value. A document whose metadata carries no usable value costs its card and pill their
+date and nothing else.
+
+A date SHALL NOT label a citation that was not converted, for the reason a title does not.
+
+#### Scenario: The configured key decides which value is the date
+
+- **WHEN** a document's metadata object carries several date values and the configuration names
+  `publication_date` as the date key
+- **THEN** the card and the pill SHALL carry the value under `publication_date`, and no other key
+  SHALL be read as the date
+
+#### Scenario: A channel without a date key shows no document date
+
+- **WHEN** the `generic_rag` server names no date key
+- **THEN** the metadata read SHALL still be made for the titles, and no document card or pill SHALL
+  carry a date
+
 ### Requirement: Cited datasets are named and linked through a contracted list-datasets tool
 
 A dataset citation needs three things the app does not hold: the dataset's human name, which labels
@@ -795,7 +826,13 @@ carries:
   title resolved for that document through the document-metadata resource; and **`doc <id>, page
   <ix>`**, the text the marker carried, when none did. In a run's popup these labels are what tells
   the sources apart, and the page belongs in the label because a document server attributes at page
-  level: two pages of one publication are two sources and must read as two entries. A **dataset**
+  level: two pages of one publication are two sources and must read as two entries. When a
+  publication date resolved for the document through the document-metadata resource, the card's
+  label SHALL go on to **` - published <date>`**, as in
+  `Market Outlook 2025, page 13 - published 2025-11-20`; without a date it SHALL end at
+  `, page <ix>`. The date goes on whether or not a title resolved, so an untitled document reads
+  `doc 12, page 13 - published 2025-11-20`. The publication date is a publication's stated date,
+  which the reader needs to judge the cited value, and the title is where the card shows it. A **dataset**
   citation's label SHALL read **`<name> dataset`** when the list-datasets tool reported a usable
   name, and **`<urn> dataset`** — the URN the marker carried — when it did not. When the tool
   reported a last-update date for the dataset, the card's label SHALL go on to
@@ -844,7 +881,12 @@ carries:
   differing only in that **the title is shortened to a configured budget**, the ellipsis counted
   within it, or carried whole where the channel names no budget (**application-config-schema** owns
   the field, its default and its null case); the cited page SHALL be appended **after** the
-  shortening, so a long title never costs the reader the page. For a **dataset** citation it carries the
+  shortening, so a long title never costs the reader the page. When a publication date resolved for
+  the document, ` - published <date>` SHALL follow the page, also after the shortening, so no budget
+  cuts the date: the client titles the document preview with this label, and the preview is where the
+  reader reads the cited publication. A DIAL Chat client adds its own page marker to a pill only when
+  the label mentions no page; the page before the date keeps it from adding a second one. For a
+  **dataset** citation it carries the
   same two parts its `body.title` carries — the name, or the URN when no name resolved, followed by
   `dataset` — with **`dataset` appended after the shortening**, exactly as a document's cited page is
   appended after its title's. So the pill reads **`<shortened name> dataset`** or
@@ -895,9 +937,11 @@ what kind of source it is and, for a document, which page of it:
 | document | `<title>, page <ix>` | `doc <id>, page <ix>` |
 | dataset | `<name> dataset` | `<urn> dataset` |
 
-A dataset's **card** label adds ` - last update <date>` after the trailing part when a date was
-reported, and nothing when none was. The pill never carries the date: it is the narrowest label,
-and the date is not what tells two sources apart.
+A **card** label adds its source's stated date after the trailing part when one was reported, and
+nothing when none was: ` - published <date>` for a document, and ` - last update <date>` for a
+dataset. A **document's pill** label adds the same ` - published <date>`, because the client titles
+the document preview with the pill's label. A dataset's and a data query's pill carry no date: they
+open no preview, and the pill is the narrowest label.
 
 What a failed lookup changes is **only what fills the leading slot** — the server's name for the
 source, or the identifier the report's marker carried. It SHALL NOT change the shape, SHALL NOT drop
@@ -913,7 +957,8 @@ short by construction, and at the minimum configurable budget shortening it coul
 unresolved dataset's is shortened, because a URN has no bounded length.
 
 **A document citation SHALL send no `body.quote`**: the app does not have the cited passage's source
-text, and an empty quote reserves blank space in the popup.
+text, and an empty quote reserves blank space in the popup. A missing publication date SHALL NOT
+produce an empty title part, a `null`, or a placeholder, for the reason given for a dataset below.
 
 **A dataset citation SHALL send no `body.quote` either.** Its name is in the title, and so is its
 last-update date, the one fact about its currency; the URN is not shown on the card, because a
@@ -922,7 +967,8 @@ would reserve blank space in the popup, as it would for a document. A missing da
 an empty title part, a `null`, or a placeholder such as "unknown": the reader learns nothing from a
 title that says the app knows nothing, and an absent date is ordinary rather than a fault.
 
-The date SHALL be carried **exactly as the tool reported it**, with no reformatting, no locale
+Either date SHALL be carried **exactly as the server reported it** — a dataset's by the
+list-datasets tool, a document's by the document-metadata resource — with no reformatting, no locale
 rendering and no relative phrasing ("3 months ago"), for the reason **source-attribution** gives for
 identifiers: the app is not the authority on what the server's value means.
 
@@ -947,15 +993,15 @@ when the message finishes rather than as the report streams.
 #### Scenario: A titled document labels both halves with its publication title
 
 - **WHEN** the step converts a citation of document 12, page 13, and the document-metadata resource
-  reported that document's title as `Market Outlook 2025`
+  reported that document's title as `Market Outlook 2025` and no publication date
 - **THEN** the annotation's `body.title` and its `body.source.attachment.title` SHALL both read
   `Market Outlook 2025, page 13`, and no part of the shared URL SHALL appear in
   either
 
 #### Scenario: An untitled document falls back to the marker's own text
 
-- **WHEN** the step converts a citation of document 12, page 13, and no title resolved for that
-  document
+- **WHEN** the step converts a citation of document 12, page 13, and no title and no publication
+  date resolved for that document
 - **THEN** both labels SHALL read `doc 12, page 13`, and the citation SHALL still become a pill
 
 #### Scenario: A titled and an untitled document produce the same label shape
@@ -973,7 +1019,8 @@ when the message finishes rather than as the report streams.
 
 #### Scenario: A title within the budget is untouched
 
-- **WHEN** a resolved title is no longer than the configured budget
+- **WHEN** a resolved title is no longer than the configured budget, and no publication date
+  resolved
 - **THEN** both labels SHALL read identically, with no ellipsis
 
 #### Scenario: The pill keeps the page however long the title
@@ -1064,6 +1111,41 @@ when the message finishes rather than as the report streams.
 - **THEN** `body.title` SHALL read `World Economic Outlook dataset - last update 2025-04-30`, that
   date unchanged, the pill SHALL carry no date, and the app SHALL NOT reformat the date into another
   format or into a relative phrase
+
+#### Scenario: A document's publication date is on the card and on the pill
+
+- **WHEN** the step converts a citation of document 12, page 13, and the document-metadata resource
+  reported the title `Market Outlook 2025` and the publication date `2025-11-20` under the
+  configured date key
+- **THEN** `body.title` and `body.source.attachment.title` SHALL both read
+  `Market Outlook 2025, page 13 - published 2025-11-20`
+
+#### Scenario: The pill budget never cuts the publication date
+
+- **WHEN** the channel sets a pill budget shorter than the document's title, and a publication date
+  resolved
+- **THEN** `body.source.attachment.title` SHALL read the shortened title with its ellipsis, then
+  `, page <ix> - published <date>` in full
+
+#### Scenario: An untitled document with a publication date keeps the marker label and the date
+
+- **WHEN** the step converts a citation of document 12, page 13, no title resolved for that
+  document, and the publication date `2025-11-20` resolved
+- **THEN** `body.title` and `body.source.attachment.title` SHALL both read
+  `doc 12, page 13 - published 2025-11-20`
+
+#### Scenario: A document without a usable publication date has no date in its title
+
+- **WHEN** the channel names no date key, or the cited document's metadata carries nothing under it,
+  or carries an empty string or a value that is not a string
+- **THEN** `body.title` and `body.source.attachment.title` SHALL end at `, page <ix>`, with no dash,
+  no empty date and no placeholder text
+
+#### Scenario: The publication date is carried as the metadata gives it
+
+- **WHEN** the document-metadata resource gives the publication date `2025-11-20T00:00:00`
+- **THEN** the card SHALL read `<title>, page <ix> - published 2025-11-20T00:00:00`, and the app
+  SHALL NOT reformat the date
 
 ### Requirement: The References section is built by the app from the cited sources' metadata
 

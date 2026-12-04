@@ -1487,7 +1487,7 @@ def test_a_dataset_server_without_a_description_is_valid() -> None:
 
 
 def test_a_document_server_with_statistics_needs_no_description() -> None:
-    server = _document_server(document_stats=_DOCUMENT_STATS)
+    server = _document_server(document_stats=_DOCUMENT_STATS, document_date_key="publication_date")
     del server["description"]
     assert MCPClientSettings.model_validate(server).description is None
 
@@ -1511,23 +1511,66 @@ def test_an_empty_or_blank_description_is_rejected(description: str) -> None:
 
 _DOCUMENT_STATS: dict = {
     "list_documents_tool": "list_documents",
-    "document_date_key": "publication_date",
     "document_type_key": "publication_type",
 }
 
 
+def _stats_server(**overrides: object) -> dict[str, object]:
+    return _document_server(document_date_key="publication_date", **overrides)
+
+
 def test_a_document_server_configures_document_statistics() -> None:
-    data = {**VALID_PROPERTIES, "mcp_servers": [_document_server(document_stats=_DOCUMENT_STATS)]}
+    data = {**VALID_PROPERTIES, "mcp_servers": [_stats_server(document_stats=_DOCUMENT_STATS)]}
     server = ApplicationProperties.model_validate(data).document_server
     assert server is not None
     assert server.document_stats is not None
-    assert server.document_stats.document_date_key == "publication_date"
+    assert server.document_date_key == "publication_date"
     assert server.document_stats.page_size == 1000
+
+
+def test_document_statistics_without_the_date_key_are_rejected() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        MCPClientSettings.model_validate(
+            _document_server(server_name="docs", document_stats=_DOCUMENT_STATS)
+        )
+    message = str(excinfo.value)
+    assert "'docs'" in message
+    assert "sets document_stats and no document_date_key" in message
+
+
+def test_a_document_server_names_its_date_key() -> None:
+    server = MCPClientSettings.model_validate(_stats_server())
+    assert server.document_date_key == "publication_date"
+    assert server.document_metadata is not None
+    assert server.document_metadata.date_key == "publication_date"
+
+
+def test_a_document_server_without_a_date_key_is_valid() -> None:
+    server = MCPClientSettings.model_validate(_document_server())
+    assert server.document_date_key is None
+    assert server.document_metadata is not None
+    assert server.document_metadata.date_key is None
+
+
+def test_a_dataset_server_setting_a_date_key_is_rejected() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        MCPClientSettings.model_validate(
+            _dataset_server(server_name="data", document_date_key="publication_date")
+        )
+    message = str(excinfo.value)
+    assert "'data'" in message
+    assert "only a generic_rag server may set document_date_key" in message
+
+
+def test_an_empty_date_key_is_rejected() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        MCPClientSettings.model_validate(_document_server(document_date_key=""))
+    assert "document_date_key" in str(excinfo.value)
 
 
 def test_the_type_key_is_optional() -> None:
     stats = {key: value for key, value in _DOCUMENT_STATS.items() if key != "document_type_key"}
-    server = MCPClientSettings.model_validate(_document_server(document_stats=stats))
+    server = MCPClientSettings.model_validate(_stats_server(document_stats=stats))
     assert server.document_stats is not None
     assert server.document_stats.document_type_key is None
 
@@ -1542,11 +1585,18 @@ def test_only_a_document_server_may_configure_document_statistics() -> None:
     assert "only a generic_rag server may configure document statistics" in message
 
 
+def test_a_date_key_inside_document_statistics_names_the_server_entry() -> None:
+    stats = {**_DOCUMENT_STATS, "document_date_key": "publication_date"}
+    with pytest.raises(ValidationError) as excinfo:
+        MCPClientSettings.model_validate(_stats_server(document_stats=stats))
+    assert "set document_date_key on the generic_rag server entry" in str(excinfo.value)
+
+
 @pytest.mark.parametrize(
     ("change", "field"),
     [
-        ({"document_date_key": None}, "document_date_key"),
         ({"list_documents_tool": None}, "list_documents_tool"),
+        ({"document_date_key": "publication_date"}, "document_date_key"),
         ({"page_size": 0}, "page_size"),
         ({"document_type_key": ""}, "document_type_key"),
         ({"unknown_field": "x"}, "unknown_field"),
@@ -1556,7 +1606,7 @@ def test_incomplete_document_statistics_are_rejected(change: dict, field: str) -
     stats = {**_DOCUMENT_STATS, **change}
     stats = {key: value for key, value in stats.items() if value is not None}
     with pytest.raises(ValidationError) as excinfo:
-        MCPClientSettings.model_validate(_document_server(document_stats=stats))
+        MCPClientSettings.model_validate(_stats_server(document_stats=stats))
     assert field in str(excinfo.value)
 
 

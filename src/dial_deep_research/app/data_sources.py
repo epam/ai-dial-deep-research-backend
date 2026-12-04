@@ -370,11 +370,20 @@ async def fetch_data_sources(
         return await asyncio.gather(fetch_datasets(client, server=dataset_server), glossary_part())
 
     async def documents_part() -> DocumentStatsFetch | None:
-        if document_server is None or document_server.document_stats is None:
+        # Validation refuses `document_stats` without `document_date_key`, so a server with
+        # statistics always reaches the fetch.
+        if (
+            document_server is None
+            or document_server.document_stats is None
+            or document_server.document_date_key is None
+        ):
             return None
         client = build_mcp_client([document_server], bearer_token=bearer_token)
         return await fetch_document_stats(
-            client, server_name=document_server.server_name, config=document_server.document_stats
+            client,
+            server_name=document_server.server_name,
+            config=document_server.document_stats,
+            date_key=document_server.document_date_key,
         )
 
     dataset_parts, documents = await asyncio.gather(datasets_part(), documents_part())
