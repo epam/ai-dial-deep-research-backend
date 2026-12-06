@@ -115,12 +115,28 @@ These rules apply to every LLM call: its prompt text (system prompts, tool descr
 responses and injected prompt text), its structured-output schemas and field descriptions, and the
 spec that describes the call.
 
+- **State the requirement, not the procedure.** Say what the result must be, and why when that is
+  not obvious. Do not prescribe steps unless they are necessary. Do not list scenarios that one
+  general requirement already covers. A model that knows the goal can handle cases that nobody
+  foresaw. When the right choice depends on the query or on what the sources hold, state the goal
+  and give a direction, and let the model judge (the constitution, principle 5 "Leave room for
+  judgment"). A case seen in a run appears only as an example of the general requirement.
+- **One rule for each requirement, and as few exceptions as possible.** State each requirement
+  once, in the rule that owns it. Other rules do not restate, quote or override it. When a rule
+  seems to need an exception, first try to rephrase the rule so that it holds without one. When
+  the rule still needs an exception, keep the exception in the same rule. Do not write a
+  prohibition whose exception is in another rule, because models apply the prohibition and miss
+  the exception.
 - **Keep prompts lean.** Add an instruction only when it is needed, and remove one that another
   instruction already gives. Otherwise prompts grow with every change.
-- **Make every instruction explicit.** Give each case its own sentence that names the case and
-  says what to do. Do not make the model resolve a reference such as "keeps none", "neither does"
-  or "as the rules above say", and do not give an instruction only through an example. A model
-  that has to work out what an instruction means follows it less reliably.
+- **Make every instruction explicit.** Say plainly what to do. Do not make the model resolve a
+  reference such as "keeps none", "neither does" or "as the rules above say", and do not give an
+  instruction only through an example. A model that has to work out what an instruction means
+  follows it less reliably.
+- **Read the history before you remove or reword prompt text.** Find the commit that added the
+  text (`git log -S`, `git blame`) and read it, with its pull request and its OpenSpec change. A
+  wording can be the result of prompt tuning against a real failure. Keep what it fixes, or say
+  why that failure no longer applies.
 - **Write new and edited prompt text in Simplified Technical English (ASD-STE100) at about 70%.**
   Apply its writing rules and relax its dictionary. Text that a change does not touch stays as it
   is. The writing rules:

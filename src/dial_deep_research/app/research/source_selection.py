@@ -24,8 +24,10 @@ These definitions say what the rules below mean. They are not a rule or a check 
 - **Approved plan**: the research plan that the user approved before research started. A plan that
   research review writes is not the approved plan.
 - **Requested fact**: one figure, or one finding in words, that the user asks for in the query or
-  in the approved plan. Other statements in a source are not requested facts. A requested fact has
-  the parts below. The list is not complete:
+  in the approved plan. Other statements in a source are not requested facts. When the query or the
+  approved plan asks about a change, the values that show the change are requested facts. They
+  include the value at the start of the change. A requested fact has the parts below. The list is
+  not complete:
   - **Indicator**: what is measured. Examples are "total exports" and "the unemployment rate". A
     growth rate, a share or an index is a different indicator.
   - **Unit**: the currency, or the measure of the same quantity. A scale word, for example million
@@ -138,9 +140,8 @@ These definitions say what the rules below mean. They are not a rule or a check 
   value that a publication quotes as its own earlier value is an earlier value too. Example: the
   2.1% in "the forecast was revised from 2.1% to 1.8%".
 - **Value for another period**: a value with the same indicator, scope, geography and scenario as
-  the requested fact, but for a different period, earlier or later. It is not a value for the
-  requested fact. Example: when the query asks for 2025, the values for 2024 and 2026 are values
-  for other periods.
+  the requested fact, but for a different period, earlier or later. Example: when the query asks
+  for 2025, the values for 2024 and 2026 are values for other periods.
 - **Asks how a value was revised**: the query or the approved plan asks how the value for one period
   changed from one stated date to another. A query about a trend over several periods does not ask
   this. It asks for several requested facts, one for each period.
@@ -203,19 +204,8 @@ These definitions say what the rules below mean. They are not a rule or a check 
   supporting context. These are never supporting context:
   - a superseded value, also when it is a near match;
   - a value of a near-match series of a dataset;
-  - an earlier value, or a value for another period, that the query or the approved plan does not
-    ask for;
   - content about a different topic;
-  - an account of the search;
-  - a cause of a difference that no source states.
-- **Account of the search**: a statement about how research searched. Examples: which sources
-  research checked, or that one publication does not give a requested fact that another publication
-  gives.
-  These statements are not an account of the search:
-  - a statement that the rule "When to say that evidence is missing" requires;
-  - a statement that the rule "Nearest matches when no exact match exists" requires;
-  - the statement in the Overview that names the question and the kinds of source that research
-    covered."""
+  - a cause of a difference that no source states."""
 
 # Only the two research steps search, and only they are told how a failed tool call is handled, so
 # only they get this term.
@@ -409,12 +399,6 @@ plan does not ask for. This limit does not apply to a near match that the rule
 A value that the query or the approved plan asks for, and that is not in the
 findings, is a gap until research makes a reasonable attempt (the rule "{_MISSING_EVIDENCE}"). An earlier value, or a value for another period, that the query or the approved plan
 does not ask for is never a gap.""",
-        report_writer=f"""\
-Give each value that the query or the approved plan asks for. For a question about the
-current forecast, give the current forecasts and no earlier forecast. For a question about how a
-forecast was revised, give each earlier value with its stated date. Do not give an earlier value,
-or a value for another period, that the query or the approved plan does not ask for. This does
-not apply to a near match that the rule "{_NEAREST_MATCHES}" requires or allows.""",
     ),
     QualityRule(
         name=_SUPPORTING_CONTEXT,
@@ -435,11 +419,13 @@ they are a gap.""",
 - Include supporting context. Include an item only when you can say in one clause how it bears
   on the answer. That clause states only what a source states, or a comparison.
 - Omit the content that the term "Supporting context" excludes.
+- Do not list the sources or the searches that research used. Tell the reader what the sources
+  say.
 - When the query or the approved plan asks to omit some content, omit it. Keep what another rule
   requires next to a value, for example its described period. Do not say that you omitted part of
   the request.""",
         report_review_blind="""\
-- An account of the search, as the term defines it, is a violation.
+- A list of the sources or the searches that research used is a violation.
 - Content that the query or the approved plan asks to omit is a violation. Exception: content
   that another rule requires next to a value.""",
     ),
@@ -467,7 +453,8 @@ A value that the report can use, without its stated date, is a gap until
 research gets the date. A value that the report can use, without its described period, is a gap
 until research makes a reasonable attempt (the rule "{_MISSING_EVIDENCE}").""",
         report_writer="""\
-- Give the described period of each value.
+- Give the described period of each value. This applies also to a finding in words about a period.
+  Without its period, a finding in words about an earlier period reads as current.
 - The citation popup of each source shows its stated date. So do not write the stated date in a
   sentence, unless the answer needs it. Example: the query or the approved plan asks how a value
   was revised.
@@ -478,7 +465,8 @@ until research makes a reasonable attempt (the rule "{_MISSING_EVIDENCE}").""",
 - Example: a dataset and a publication both give a forecast for 2027. Cite the two values, each
   with its own citation, and give the period 2027 in the text.""",
         report_review_blind="""\
-A value without its described period is a violation. Do not ask for the stated date of a value.
+A value without its described period is a violation. This applies also to a finding in words about
+a period. Do not ask for the stated date of a value.
 Its citation shows it.""",
     ),
     QualityRule(
@@ -510,8 +498,8 @@ matches. There are few of them, so this search has an end. For the datasets, ava
 that show what a dataset gives for each part that differs close this gap. Never ask for a data
 query of a near-match series.""",
         report_writer=f"""\
-- When the findings hold no exact match for a requested fact, say that the sources give no exact
-  match. Then give only its nearest matches:
+- When the findings hold no exact match for a requested fact, say plainly that the sources do not
+  give it. Then give only its nearest matches:
   - the nearest periods;
   - the smallest geography that gives a value;
   - a few key members of a group of countries that no source aggregates;
@@ -570,9 +558,7 @@ not a gap.""",
 - Never name the datasets as sources that do not give a requested fact, a figure or a finding in
   words. A statement about all the sources together is allowed, for example "No source gives the
   2025 value". Exception: a statement of what a dataset gives for each part that differs from a
-  requested fact, with the dataset cited. The rule "{_NEAREST_MATCHES}" decides when to give it.
-- When one source gives a requested fact, do not say that another source of the same kind does
-  not give it.""",
+  requested fact, with the dataset cited. The rule "{_NEAREST_MATCHES}" decides when to give it.""",
         report_review_blind="""\
 A statement that names the datasets as sources that do not give a requested fact is a violation.
 A statement about all the sources together is not. Exception: a statement of what a dataset gives
