@@ -251,8 +251,10 @@ The terms SHALL define the following, in this order:
 - **Approved plan**: the research plan that the user approved before research started. A plan that
   research review writes is not the approved plan.
 - **Requested fact**: one figure, or one finding in words, that the user asks for in the query or
-  in the approved plan. Other statements in a source are not requested facts. A requested fact has
-  the parts below, and the list is not complete:
+  in the approved plan. Other statements in a source are not requested facts. When the query or the
+  approved plan asks about a change, the values that show the change are requested facts, the value
+  at the start of the change included. A requested fact has the parts below, and the list is not
+  complete:
   - **Indicator**: what is measured. A growth rate, a share or an index is a different indicator.
   - **Unit**: the currency, or the measure of the same quantity. A scale word, such as million, is
     notation, not a different unit.
@@ -327,7 +329,8 @@ The terms SHALL define the following, in this order:
 - **Earlier value**: a value for the same requested fact that a current value supersedes. A value
   that a publication quotes as its own earlier value is an earlier value too.
 - **Value for another period**: a value with the same indicator, scope, geography and scenario as
-  the requested fact but for a different period. It is not a value for the requested fact.
+  the requested fact but for a different period. When the query asks for 2025, the values for 2024
+  and 2026 are values for other periods.
 - **Asks how a value was revised**: the query or the approved plan asks how the value for one
   period changed from one stated date to another. A query about a trend over several periods does
   not ask this. It asks for one requested fact for each period.
@@ -356,15 +359,11 @@ The terms SHALL define the following, in this order:
   the reader read the answer. It stands next to the answer and never replaces it. Research does not
   search for it. The writer can say in one clause how each item bears on the answer, and that
   clause states only what a source states, or a comparison. When an exact match exists, a near
-  match can stay only as supporting context. A superseded value, a value of a near-match series, an
-  earlier value or a value for another period that nobody asked for, content about a different
-  topic, an account of the search, and a cause of a difference that no source states are never
-  supporting context.
-- **Account of the search**: a statement about how research searched, such as which sources it
-  checked, or that one publication does not give a requested fact that another publication gives.
-  A statement that the rule "When to say that evidence is missing" or the rule "Nearest matches when
-  no exact match exists" requires is not an account of the search. Neither is the statement in the
-  Overview that names the question and the kinds of source that research covered.
+  match can stay only as supporting context. A superseded value, a value of a near-match series,
+  content about a different topic, and a cause of a difference that no source states are never
+  supporting context. An earlier value or a value for another period that nobody asked for is
+  judged as any other item: it stays only when the writer can say in one clause how it bears on the
+  answer.
 - **Reasonable attempt**: two or more searches for the evidence that differ in wording or in
   filters, such as a metadata filter, and that find no evidence. For context that a retrieved page
   refers to, a reasonable attempt is to read the page that it refers to.
@@ -373,8 +372,8 @@ The terms SHALL define the following, in this order:
 
 - **WHEN** a research turn runs
 - **THEN** the system prompts of the research agent and research review SHALL each carry all
-  twenty-three definitions above, and the system prompts of the report writer, the blind review and
-  the grounded review SHALL each carry the first twenty-two, without "Reasonable attempt"
+  twenty-two definitions above, and the system prompts of the report writer, the blind review and
+  the grounded review SHALL each carry the first twenty-one, without "Reasonable attempt"
 
 #### Scenario: A failed tool is left to research review's own prompt
 
@@ -382,6 +381,12 @@ The terms SHALL define the following, in this order:
 - **THEN** the term "Reasonable attempt" SHALL carry no clause about a failed tool, and research
   review's own prompt SHALL say that the research agent has already retried a failed tool as far
   as it is allowed, so the tool call is not planned again
+
+#### Scenario: The start value of a change is a requested fact
+
+- **WHEN** the question asks how the euro-area unemployment rate changed in 2025
+- **THEN** the values that show the change SHALL be requested facts, the value at the end of 2024
+  included, and research review SHALL report a missing start value as a gap
 
 ### Requirement: Rule 1 — every requested fact is answered on its own
 
@@ -669,11 +674,10 @@ tell each step the following.
 - **Research review:** a value that the query or the approved plan asks for, and that is not in the
   findings, is a gap until research makes a reasonable attempt. An earlier value, or a value for
   another period, that the query or the approved plan does not ask for is never a gap.
-- **Report writer:** gives each value that the query or the approved plan asks for. For a question
-  about the current forecast, it gives the current forecasts and no earlier forecast. For a
-  question about how a forecast was revised, it gives each earlier value with its stated date. It
-  does not give an earlier value, or a value for another period, that nobody asked for, except a
-  near match that rule 9 requires or allows.
+
+The rule has no writer part and no report-review part. The report gives a value for another period
+as a near match (rule 9) or as supporting context (rule 6), and does not give a superseded value
+unless the query or the approved plan asks how the value was revised (the term "Supersede").
 
 #### Scenario: The current forecast
 
@@ -694,6 +698,13 @@ tell each step the following.
 - **WHEN** the question asks how the euro-area unemployment rate changed from 2020 to 2025
 - **THEN** each year SHALL be a requested fact of its own, and research review SHALL NOT report an
   earlier edition's value for any of those years as a gap
+
+#### Scenario: A nearest period is not removed as unrequested
+
+- **WHEN** the question asks for a country's figure for 2025, no source gives it, and a draft gives
+  the 2024 figure as a near match and says how it differs
+- **THEN** neither report review SHALL ask to remove the 2024 figure as a value for another period
+  that nobody asked for
 
 #### Scenario: A one-off event
 
@@ -716,18 +727,25 @@ step the following.
   whether they are a gap.
 - **Report writer:** includes supporting context, but includes an item only when it can say in one
   clause how the item bears on the answer, and that clause states only what a source states, or a
-  comparison. It omits the content that the term "Supporting context" excludes. When the query or
-  the approved plan asks to omit some content, it omits that content, keeps what another rule
-  requires next to a value, such as its described period, and does not say that it omitted part of
-  the request.
-- **Report review:** an account of the search, as the term defines it, is a violation. Content that
-  the query or the approved plan asks to omit is a violation, unless another rule requires it next
-  to a value.
+  comparison. It omits the content that the term "Supporting context" excludes. It does not list
+  the sources or the searches that research used, and tells the reader what the sources say. When
+  the query or the approved plan asks to omit some content, it omits that content, keeps what
+  another rule requires next to a value, such as its described period, and does not say that it
+  omitted part of the request.
+- **Report review:** a list of the sources or the searches that research used is a violation.
+  Content that the query or the approved plan asks to omit is a violation, unless another rule
+  requires it next to a value.
 
-#### Scenario: An account of the search
+#### Scenario: A list of the searches
 
 - **WHEN** a draft says "research checked the datasets and three publications"
 - **THEN** report review SHALL report a violation
+
+#### Scenario: A statement of what a source does not give is not a list of the searches
+
+- **WHEN** a draft says that the dataset gives the unemployment rate of the United States, not of
+  Canada, as rule 9 requires
+- **THEN** report review SHALL NOT report it as a list of the sources or the searches
 
 #### Scenario: A requested omission
 
@@ -783,7 +801,8 @@ following.
   research gets the date. A value that the report can use, without its described period, is a gap
   until research makes a reasonable attempt.
 - **Report writer:**
-  - gives the described period of each value;
+  - gives the described period of each value, also of a finding in words about a period, because
+    without its period a finding in words about an earlier period reads as current;
   - does not write the stated date in a sentence, because the citation of each source shows it,
     unless the answer needs it, such as when the query or the approved plan asks how a value was
     revised. The rule "Tables of one source" has the title of a table give the stated date of its
@@ -792,10 +811,10 @@ following.
     publication date of a publication in the findings, or the last update of a dataset in the
     findings or the data sources. It never takes a date from the page text or a page image, and
     never infers one.
-- **Report review:** a value without its described period is a violation. Report review never asks
-  for the stated date of a value, because its citation shows it. The term "Described period" says
-  that a year column or a row label of a table gives the described period of each value in its row
-  or column.
+- **Report review:** a value without its described period is a violation, also a finding in words
+  about a period. Report review never asks for the stated date of a value, because its citation
+  shows it. The term "Described period" says that a year column or a row label of a table gives the
+  described period of each value in its row or column.
 
 #### Scenario: A forecast cited without a stated date in the text
 
@@ -806,6 +825,13 @@ following.
 
 - **WHEN** a draft says "growth is forecast at 3.2%" with a citation and no period
 - **THEN** report review SHALL report a violation asking for the described period
+
+#### Scenario: A finding in words without its period
+
+- **WHEN** a publication says that household spending slowed in the first half of 2024, and a
+  draft for a question about 2026 says "the publication reports that household spending slowed"
+- **THEN** report review SHALL report a violation asking for the described period, and the report
+  SHALL say that the finding is about the first half of 2024
 
 #### Scenario: A written stated date comes from the metadata
 
@@ -840,8 +866,8 @@ step the following.
   dataset gives for each part that differs close this gap. Research review never asks for a data
   query of a near-match series.
 - **Report writer:**
-  - when the findings hold no exact match for a requested fact, says that the sources give no exact
-    match, and then gives only its nearest matches: the nearest periods, the smallest geography
+  - when the findings hold no exact match for a requested fact, says plainly that the sources do not
+    give it, and then gives only its nearest matches: the nearest periods, the smallest geography
     that gives a value, a few key members of a group that no source aggregates, the smallest scope
     that contains the requested scope, the values for other frequencies when a frequency is named,
     and the values for other scenarios, definitions or bases;
@@ -876,8 +902,8 @@ step the following.
 
 - **WHEN** the question asks for a figure for a region, the findings hold no nearest match for it,
   and the research found the figure only for one country of that region
-- **THEN** the report SHALL say that the sources give no exact match, MAY give the country figure,
-  and SHALL say that it covers only that country
+- **THEN** the report SHALL say plainly that the sources do not give the regional figure, MAY give
+  the country figure, and SHALL say that it covers only that country
 
 #### Scenario: A near-match series is described, not quoted
 
@@ -916,9 +942,7 @@ the following.
   - never names the datasets as sources that do not give a requested fact, a figure or a finding
     in words. A statement about all the sources together is allowed. A statement of what a dataset
     gives for each part that differs from a requested fact, with the dataset cited, is the
-    exception, and rule 9 decides when to give it;
-  - when one source gives a requested fact, does not say that another source of the same kind does
-    not give it.
+    exception, and rule 9 decides when to give it.
 - **Report review:** a statement that names the datasets as sources that do not give a requested
   fact is a violation, and a statement about all the sources together is
   not. A statement of what a dataset gives for each part that differs, with the dataset cited, is

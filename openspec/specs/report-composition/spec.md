@@ -554,12 +554,12 @@ difficulty ratings, processing or elapsed times, iteration counts, or token usag
 both explicit fields (`Confidence: High`, `Complexity: moderate`, `Processing time: 4m 12s`)
 and equivalent prose or table cells.
 
-The report writer SHALL NOT give an account of how research searched, such as which sources it
-checked, or that one source does not give a fact that another source gives. Which statements about
-missing evidence are required is owned by **source-selection**. The review step SHALL still treat
-honest qualification of the evidence in prose as correct, and SHALL NOT report it as a prohibited
-annotation. A statement labelled as the report's own inference is not qualification of the
-evidence: the report infers nothing (see **faithful-relay**).
+The report SHALL NOT list the sources or the searches that research used. The **source-selection**
+rule "Supporting context and omitted content" owns this instruction, and the rules of
+**source-selection** own which statements about missing evidence are required. The review step
+SHALL still treat honest qualification of the evidence in prose as correct, and SHALL NOT report
+it as a prohibited annotation. A statement labelled as the report's own inference is not
+qualification of the evidence: the report infers nothing (see **faithful-relay**).
 
 Evidence the run could not obtain falls on the permitted side of that line, and important
 evidence must be reported. When evidence for an item that the research question or the approved
@@ -596,12 +596,12 @@ report writer, which sees the failed results among its findings.
 - **THEN** the review step SHALL NOT treat that as a prohibited annotation and SHALL NOT
   require its removal
 
-#### Scenario: The writer is told not to describe how research searched
+#### Scenario: The writer is told once not to list the searches
 
 - **WHEN** the report writer's system prompt is rendered
-- **THEN** its list of what the report never includes SHALL name an account of how research
-  searched, such as which sources it checked, or that one source does not give a fact that another
-  source gives
+- **THEN** the writer part of the source-selection rule "Supporting context and omitted content"
+  SHALL tell it not to list the sources or the searches that research used, and its "Never
+  include" list SHALL NOT repeat that instruction
 
 #### Scenario: No processing time in the report
 
@@ -1658,8 +1658,8 @@ Both reviews SHALL receive the same instruction on how to write a violation:
 - one item for each violation, which gives the name of the rule that the passage breaks, the passage
   quoted exactly, what is wrong, and the one change that makes the passage meet the rule;
 - the smallest change that keeps the values and the answer, and no choice of changes;
-- never a request to remove or move content that a rule requires, and never a request for content
-  that a rule excludes;
+- a request to remove content only when a rule excludes it, never a request to move content that
+  a rule requires, and never a request for content that a rule excludes;
 - for an item that asks to add values, the section and the form that the rules require.
 
 The blind review's output field and the grounded review's answer format SHALL NOT repeat that
@@ -1678,3 +1678,10 @@ draft").
 - **WHEN** a draft gives three values of one data query in sentences
 - **THEN** the review item SHALL ask for one change, a table of that data query in the section that
   the values belong to, and SHALL NOT offer to put them in a table or to remove them
+
+#### Scenario: A faulty near match is corrected, not removed
+
+- **WHEN** a draft gives a near match that rule 9 requires, and the near match lacks the statement
+  of how it differs from the requested fact
+- **THEN** the review item SHALL ask to add that statement, and SHALL NOT ask to remove the near
+  match
