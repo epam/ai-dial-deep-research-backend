@@ -90,6 +90,7 @@ from dial_deep_research.utils import image_attachments
 from dial_deep_research.utils.image_attachments import download_snapshot_images
 from tests.citation_fakes import no_lookups
 from tests.dial_spies import ChoiceSpy
+from tests.limits_fakes import dial_with_window, unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 pytestmark = pytest.mark.usefixtures("debug_stages_shown")
@@ -465,6 +466,28 @@ def test_the_resumed_state_fills_every_channel_from_the_snapshot() -> None:
     assert [m.id for m in state["research_agent_messages"]] == ["h1", "a1", "t1", "a2", "t2"]
 
 
+def test_a_record_written_without_the_stop_field_reads_as_not_stopped() -> None:
+    raw = _snapshot_dict(resume_at=ResumePoint.REPORT.value)
+    del raw["research_stopped_by"]
+
+    resumed = read_snapshot(raw, current_plan_id=_PLAN_ID)
+
+    assert isinstance(resumed, ResumableSnapshot)
+    assert resumed.snapshot.research_stopped_by is None
+    assert build_resumed_state(resumed)["research_stopped_by"] is None
+
+
+@pytest.mark.parametrize("limit", ["time", "context"])
+def test_a_recorded_stop_is_read_back(limit: str) -> None:
+    resumed = read_snapshot(
+        _snapshot_dict(resume_at=ResumePoint.REPORT.value, research_stopped_by=limit),
+        current_plan_id=_PLAN_ID,
+    )
+
+    assert isinstance(resumed, ResumableSnapshot)
+    assert build_resumed_state(resumed)["research_stopped_by"] == limit
+
+
 def test_the_stage_facts_of_a_research_resume_point() -> None:
     resumed = read_snapshot(_snapshot_dict(), current_plan_id=_PLAN_ID)
     assert isinstance(resumed, ResumableSnapshot)
@@ -506,6 +529,7 @@ def _channels() -> dict[str, Any]:
         "reports": [],
         "report_reviews": [],
         "report_revision_failed": False,
+        "research_stopped_by": None,
     }
 
 
@@ -630,6 +654,8 @@ def _compile_research_graph(monkeypatch: pytest.MonkeyPatch, **overrides: Any) -
         "emit_report_revision_failed": lambda _outcome: None,
         "emit_report_budget_exhausted": lambda _outcome: None,
         "emit_activity": lambda _title: None,
+        "limits": unreached_limits(),
+        "emit_research_stopped": lambda _outcome: None,
     }
     return build_research_graph(**{**arguments, **overrides})
 
@@ -917,6 +943,7 @@ async def test_every_research_state_channel_survives_the_save_and_the_resume() -
         reports=["Draft one.", "Draft two."],
         report_reviews=[_review_round(1, "Shorten the summary.")],
         report_revision_failed=True,
+        research_stopped_by="context",
     )
     assert all(state.values()), "every channel needs a value that no default could equal"
     progress = CapturedProgress(
@@ -1059,6 +1086,7 @@ async def _resume_run(
         _prep_state(),
         properties=_resume_properties(**property_overrides),
         data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(),
         resumed=resumed,
     )
     return runner, choice
@@ -1108,6 +1136,7 @@ async def test_a_resumed_iteration_repeats_only_the_failed_model_call(
         _prep_state(),
         properties=_resume_properties(),
         data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(),
         resumed=resumed,
     )
 
@@ -2205,7 +2234,8 @@ def test_continue_with_an_unchanged_plan_resumes_from_the_snapshot(
     assert isinstance(resumed, ResumableSnapshot)
     assert resumed.snapshot.plan_id == _PLAN_ID
     assert resumed.data_queries == _records()
-    assert "dial" not in run
+    # The images are downloaded before the run; the run reads the model's limits with the client.
+    assert run["dial"] is turn_dial
 
 
 @pytest.mark.parametrize(

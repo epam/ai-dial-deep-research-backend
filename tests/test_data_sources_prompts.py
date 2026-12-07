@@ -23,6 +23,7 @@ from dial_deep_research.app.research.prompts import (
 )
 from dial_deep_research.app_properties import DEFAULT_REPORT_STRUCTURE, GlossaryTools
 from tests.citation_fakes import no_lookups
+from tests.limits_fakes import unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 _LIST_TOOL = "list_datasets"
@@ -282,6 +283,7 @@ def _state(messages: list[Any] | None = None) -> dict[str, Any]:
         "reports": ["## Overview\n\nA draft."],
         "report_reviews": [],
         "report_revision_failed": False,
+        "research_stopped_by": None,
     }
 
 
@@ -301,6 +303,9 @@ async def test_research_review_carries_the_data_sources(monkeypatch: pytest.Monk
         emit_result_stage=lambda _o: None,
         emit_activity=lambda _t: None,
         glossary=None,
+        limits=unreached_limits(),
+        prefix_tokens=0,
+        emit_research_stopped=lambda _outcome: None,
     )
 
     await node(_state())  # type: ignore[arg-type]

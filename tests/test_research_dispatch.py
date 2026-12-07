@@ -30,6 +30,7 @@ from dial_deep_research.app.research.nodes import ReportBudgetExhausted
 from dial_deep_research.app.research.runner import ResearchRunner
 from dial_deep_research.app_properties import ApplicationProperties
 from tests.dial_spies import ChoiceSpy
+from tests.limits_fakes import dial_reporting, dial_with_window
 
 pytestmark = pytest.mark.usefixtures("debug_stages_shown")
 
@@ -68,6 +69,7 @@ async def _deliver(runner: ResearchRunner) -> None:
         references_tables=(),
         glossary=None,
         data_sources=DataSources(text="The topics map."),
+        research_stopped_note="Research stopped early.",
     )
 
 
@@ -271,6 +273,7 @@ async def test_step_budget_comes_from_the_channel_properties(monkeypatch: Monkey
         _approved_prep_state(),
         properties=_properties(max_research_graph_steps=42),
         data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(),
     )
 
     assert captured["config"]["recursion_limit"] == 42
@@ -285,6 +288,7 @@ async def test_step_budget_defaults_to_500(monkeypatch: MonkeyPatch) -> None:
         _approved_prep_state(),
         properties=_properties(),
         data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(),
     )
 
     assert captured["config"]["recursion_limit"] == 500
@@ -310,6 +314,7 @@ async def test_the_channels_rules_and_kinds_of_source_reach_the_graph(
         _approved_prep_state(),
         properties=properties,
         data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(),
     )
 
     arguments = captured["graph_arguments"]
@@ -352,3 +357,49 @@ def test_substituted_message_reaches_the_persisted_slice() -> None:
     runner._handle_updates({"ImageBudget.before_model": {"messages": [substituted]}})
     runner._handle_part(_values([substituted]))
     assert runner._messages == [substituted]
+
+
+async def test_the_research_limits_come_from_the_channel_and_the_models_window(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+    _stub_graph_build(monkeypatch, captured)
+    runner, _ = _make_runner()
+
+    await runner.run(
+        _approved_prep_state(),
+        properties=_properties(max_research_minutes=30, max_research_context_fraction=0.5),
+        data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(1_000_000),
+    )
+
+    limits = captured["graph_arguments"]["limits"]
+    assert limits.context_window == 1_000_000
+    assert limits.token_limit == 500_000
+    assert limits.check(next_call_tokens=lambda: 499_999) is None
+    assert captured["graph_arguments"]["emit_research_stopped"] is not None
+
+
+async def test_a_failed_window_read_runs_the_graph_with_the_time_check_only(
+    monkeypatch: MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    captured: dict[str, Any] = {}
+    _stub_graph_build(monkeypatch, captured)
+    runner, _ = _make_runner()
+
+    await runner.run(
+        _approved_prep_state(),
+        properties=_properties(),
+        data_sources=DataSources(text="The topics map."),
+        dial=dial_reporting(error=ConnectionError("refused")),
+    )
+
+    # The graph ran, and its limits have no window but a running clock.
+    assert "config" in captured
+    limits = captured["graph_arguments"]["limits"]
+    assert limits.context_window is None
+    assert limits.token_limit is None
+    assert limits.check(next_call_tokens=lambda: 10**9) is None
+    assert [r.levelname for r in caplog.records if "Context window" in r.getMessage()] == [
+        "WARNING"
+    ]

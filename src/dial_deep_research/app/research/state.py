@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from dial_deep_research.app.history import CrossTurnPrepState
 
+from .limits import StopLimit
 from .prompts import ReportReview, ResearchReview, render_first_instruction
 
 if TYPE_CHECKING:
@@ -77,6 +78,11 @@ class ResearchState(TypedDict):
     report_revision_failed: bool
     """Set when a revision's own model call failed, so the loop exits with the previous draft."""
 
+    research_stopped_by: StopLimit | None
+    """The limit that stopped research before it finished, `None` while research has not stopped.
+    The routers and the report steps read this, never the clock, so a report written after
+    research finished in time never counts as stopped."""
+
 
 def build_initial_state(prep_state: CrossTurnPrepState) -> ResearchState:
     """Seed the graph state from an approved `CrossTurnPrepState`.
@@ -101,6 +107,7 @@ def build_initial_state(prep_state: CrossTurnPrepState) -> ResearchState:
         reports=[],
         report_reviews=[],
         report_revision_failed=False,
+        research_stopped_by=None,
     )
 
 
@@ -116,4 +123,5 @@ def build_resumed_state(resumed: ResumableSnapshot) -> ResearchState:
         reports=snapshot.reports,
         report_reviews=snapshot.report_reviews,
         report_revision_failed=snapshot.report_revision_failed,
+        research_stopped_by=snapshot.research_stopped_by,
     )

@@ -2,12 +2,13 @@
 
 Four edges and the helpers that decide them:
 
-- `route_after_research_agent` (research-agent → research-review | report) gates the review on
-  the iteration budget: the last permitted iteration hands straight to the report without a
-  review call.
-- `route_after_research_review` (research-review → research-agent | report) loops back only when
-  research-review recorded a plan for a not-yet-run iteration: more iteration plans (the approved
-  plan, then each review's next steps) than finished iterations.
+- `route_after_research_agent` (research-agent → research-review | report) goes to the report
+  when research stopped at a limit, and otherwise gates the review on the iteration budget: the
+  last permitted iteration hands straight to the report without a review call.
+- `route_after_research_review` (research-review → research-agent | report) goes to the report
+  when research stopped at a limit, and otherwise loops back only when research-review recorded a
+  plan for a not-yet-run iteration: more iteration plans (the approved plan, then each review's
+  next steps) than finished iterations.
 - `ReportReviewOutcome.revision_instruction` decides the report loop: a non-empty violations
   list becomes the numbered revision instruction, an empty one delivers. The router maps its
   presence to an edge and the report-review node logs the same value, so neither can disagree
@@ -24,6 +25,7 @@ from typing import Any
 
 from pytest import LogCaptureFixture
 
+from dial_deep_research.app.research.limits import StopLimit
 from dial_deep_research.app.research.nodes import (
     ReportBudgetExhausted,
     ReportReviewOutcome,
@@ -38,7 +40,9 @@ from dial_deep_research.app.research.state import ReportReviewRound, ResearchSta
 
 
 def _state(
-    research_iteration: int, research_reviews: list[ResearchReview] | None = None
+    research_iteration: int,
+    research_reviews: list[ResearchReview] | None = None,
+    research_stopped_by: StopLimit | None = None,
 ) -> ResearchState:
     return ResearchState(
         research_query="q",
@@ -49,6 +53,7 @@ def _state(
         reports=[],
         report_reviews=[],
         report_revision_failed=False,
+        research_stopped_by=research_stopped_by,
     )
 
 
@@ -125,6 +130,52 @@ def test_a_budget_of_one_announces_nothing(caplog: LogCaptureFixture) -> None:
     assert "max_research_iterations=1" in caplog.text
 
 
+def test_a_stop_inside_an_iteration_goes_to_the_report() -> None:
+    reported: list[ResearchBudgetExhausted] = []
+    route = route_after_research_agent(
+        max_research_iterations=10, emit_budget_exhausted=reported.append
+    )
+
+    assert route(_state(research_iteration=1, research_stopped_by="context")) == "report"
+    assert reported == []
+
+
+def test_a_stop_on_the_last_iteration_is_no_exhausted_budget(caplog: LogCaptureFixture) -> None:
+    """The node that recorded the stop has reported it, so the router announces nothing."""
+    reported: list[ResearchBudgetExhausted] = []
+    route = route_after_research_agent(
+        max_research_iterations=10, emit_budget_exhausted=reported.append
+    )
+
+    with caplog.at_level(logging.INFO):
+        assert route(_state(research_iteration=10, research_stopped_by="time")) == "report"
+
+    assert reported == []
+    assert "Research iteration budget exhausted" not in caplog.text
+
+
+def test_a_stop_with_a_cap_of_one_logs_no_exhausted_budget(caplog: LogCaptureFixture) -> None:
+    route = route_after_research_agent(
+        max_research_iterations=1, emit_budget_exhausted=lambda _outcome: None
+    )
+
+    with caplog.at_level(logging.INFO):
+        assert route(_state(research_iteration=1, research_stopped_by="time")) == "report"
+
+    assert "Research iteration budget exhausted" not in caplog.text
+
+
+def test_a_stop_at_research_review_goes_to_the_report() -> None:
+    # The approved plan and one review's next steps make two plans for one finished iteration,
+    # which would loop back without the stop.
+    route = route_after_research_review()
+    state = _state(
+        research_iteration=1, research_reviews=[_review("b")], research_stopped_by="time"
+    )
+
+    assert route(state) == "report"
+
+
 def test_empty_review_routes_to_report() -> None:
     # research-review returned no new plan after iteration 1: len(plans) == iteration.
     route = route_after_research_review()
@@ -197,6 +248,7 @@ def _report_state(**overrides: Any) -> ResearchState:
         "reports": ["the draft"],
         "report_reviews": [],
         "report_revision_failed": False,
+        "research_stopped_by": None,
     }
     return ResearchState(**{**state, **overrides})  # type: ignore[typeddict-item]
 

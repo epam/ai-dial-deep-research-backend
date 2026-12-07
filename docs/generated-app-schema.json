@@ -27,6 +27,40 @@
         "dial:propertyOrder": 2
       }
     },
+    "max_research_minutes": {
+      "default": 60,
+      "description": "How long research may run in one turn, in minutes. The clock starts when research starts in the turn, and a run that resumes a failed one starts its own clock. When the time is up, research stops before its next step, and the report is written from the findings so far, with research_stopped_note at its top. The report and its reviews are not limited by this. Lower it if your users must get an answer sooner. Raise it if broad questions often stop before research has finished.",
+      "minimum": 1,
+      "title": "Max Research Minutes",
+      "type": "integer",
+      "dial:meta": {
+        "dial:propertyKind": "server",
+        "dial:propertyOrder": 3
+      }
+    },
+    "max_research_context_fraction": {
+      "default": 0.75,
+      "description": "The share of the research model's context window that research may fill. Before each research step, the application estimates the size of research's next model call. When the estimate reaches this share of the window, research stops, and the report is written from the findings so far, with research_stopped_note at its top. The rest of the window is left for the report calls, which add their own instructions and the draft to the findings. The window is the model's limit as DIAL Core reports it; when DIAL Core reports none, only max_research_minutes applies. Lower it if report calls fail because the request exceeds the model's context length, which is more likely on a model with a small window or on a channel with long client rules.",
+      "exclusiveMaximum": 1,
+      "exclusiveMinimum": 0,
+      "title": "Max Research Context Fraction",
+      "type": "number",
+      "dial:meta": {
+        "dial:propertyKind": "server",
+        "dial:propertyOrder": 4
+      }
+    },
+    "research_stopped_note": {
+      "default": "The research stopped at its time or size limit before it finished, so this report may not cover the whole request.",
+      "description": "The paragraph the application puts at the top of the report when research stopped at max_research_minutes or max_research_context_fraction. It tells the reader that the report may not cover the whole request. A reader sees it, so write it in the language this channel's readers read. It may carry no hyperlink, because the report it opens carries none.",
+      "minLength": 1,
+      "title": "Research Stopped Note",
+      "type": "string",
+      "dial:meta": {
+        "dial:propertyKind": "server",
+        "dial:propertyOrder": 5
+      }
+    },
     "default_report_structure": {
       "default": [
         {
@@ -81,7 +115,7 @@
       "type": "array",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 3
+        "dial:propertyOrder": 6
       }
     },
     "max_report_words": {
@@ -92,7 +126,7 @@
       "type": "integer",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 4
+        "dial:propertyOrder": 7
       }
     },
     "max_report_versions": {
@@ -103,7 +137,7 @@
       "type": "integer",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 5
+        "dial:propertyOrder": 8
       }
     },
     "references_section_name": {
@@ -114,7 +148,7 @@
       "type": "string",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 6
+        "dial:propertyOrder": 9
       }
     },
     "references_section_empty_text": {
@@ -125,7 +159,7 @@
       "type": "string",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 7
+        "dial:propertyOrder": 10
       }
     },
     "max_pill_title_chars": {
@@ -143,7 +177,7 @@
       "title": "Max Pill Title Chars",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 8
+        "dial:propertyOrder": 11
       }
     },
     "data_query_card_filter_max_line_chars": {
@@ -154,7 +188,7 @@
       "type": "integer",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 9
+        "dial:propertyOrder": 12
       }
     },
     "mcp_servers": {
@@ -506,7 +540,7 @@
       "type": "array",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 10
+        "dial:propertyOrder": 13
       }
     },
     "prompts": {
@@ -626,7 +660,7 @@
       "type": "object",
       "dial:meta": {
         "dial:propertyKind": "server",
-        "dial:propertyOrder": 11
+        "dial:propertyOrder": 14
       }
     }
   },

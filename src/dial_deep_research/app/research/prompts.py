@@ -794,11 +794,11 @@ def render_protected_section_names(sections: Sequence[ReportSection]) -> str:
 REPORT_SYSTEM_PROMPT = """\
 You are a research assistant. Today is {today_date}.
 
-The research is complete. Using the research question, the plans that were pursued, the
+{research_status} Using the research question, the plans that were pursued, the
 findings gathered (the tool results in the conversation) and the data sources described below,
 write the final report. Do not introduce facts that are not grounded in the retrieved findings or
 in those data sources.
-
+{research_stopped_rules}
 {rules}
 {glossary_rule}
 {generic_rules}{client_rules}## Data sources
@@ -1007,6 +1007,43 @@ _GLOSSARY_CITATION_FORM = """
 _GLOSSARY_CITATION_MATCH = " A fact from a glossary definition is cited `[glossary <term>]`."
 
 
+# The sentence each variant of the report prompts opens its account of the research with.
+_RESEARCH_COMPLETE = "The research is complete."
+_RESEARCH_STOPPED = "The research stopped before it finished."
+
+# The writer's stop instruction. A "does not cover" statement is never false after a stop, while a
+# "no source gives" statement can be, because research may not have searched for the item. The
+# list names every generic rule whose writer part asks for such a statement.
+_WRITER_RESEARCH_STOPPED_RULES = """
+## When research stopped before it finished
+
+The research may not have searched for every item of the research question and the plans. So the
+rules below apply with these changes:
+- When a rule tells you to say that no source gives an item, say that the report does not cover the
+  item instead. This applies to these rules, to each client-specific rule and to each section
+  description:
+  - "Nearest matches when no exact match exists", for an exact match;
+  - "When to say that evidence is missing";
+  - "No conclusion that no source states", for an explanation;
+  - "Qualifying context next to its value", for a definition that the query asks for;
+  - "No calculation by research or the report", for a computed figure;
+  - "Removal", for a figure or a finding that the sources do not give.
+- Never say that no source gives an item.
+- When the report says that it does not cover an item, also say what the reader therefore cannot
+  conclude, as the rule "The limitation stated where evidence is missing" asks.
+- A statement that the report does not cover an item answers the request for that item. Never fill
+  the item from your own knowledge.
+- A statement about what a retrieved source states or does not state is not a statement that no
+  source gives an item. Do not replace a statement about a retrieved source with a statement that
+  the report does not cover an item. Examples: a source that states no unit; "The publications give
+  no value for 2025" after two searches found no value.
+- Never mention content that a rule excludes. Do not say that the report does not cover it.
+- When a tool failed for an item and no other result gives the item, still say that the evidence
+  could not be retrieved.
+- Do not say why the research stopped. Do not name a limit, an elapsed time or a token count.
+"""
+
+
 def render_report_system_prompt(
     *,
     today_date: str,
@@ -1016,11 +1053,15 @@ def render_report_system_prompt(
     glossary: bool,
     source_kinds: Collection[SourceKind],
     client_rules: Sequence[QualityRule],
+    research_stopped: bool = False,
 ) -> str:
     """The report writer's system prompt. `glossary` says whether the channel configures one: it
-    adds the glossary citation form and the terminology rule, which no other channel hears of."""
+    adds the glossary citation form and the terminology rule, which no other channel hears of.
+    `research_stopped` gives the stop variant, for a run whose research stopped at a limit."""
     return REPORT_SYSTEM_PROMPT.format(
         today_date=today_date,
+        research_status=_RESEARCH_STOPPED if research_stopped else _RESEARCH_COMPLETE,
+        research_stopped_rules=_WRITER_RESEARCH_STOPPED_RULES if research_stopped else "",
         rules=rules,
         generic_rules=render_generic_rules(
             RuleStep.REPORT_WRITER, source_kinds=source_kinds, glossary=glossary
@@ -1122,7 +1163,7 @@ checks included, and report a violation for each rule the draft breaks:
    A number that carries its own citation, and that the draft does not present as computed, is
    not yours to judge: you cannot see the sources.{glossary_check}
 
-{generic_rules}{client_rules}## Data sources
+{generic_rules}{client_rules}{research_stopped_checks}## Data sources
 
 The report may draw on the data sources described below as well as on the findings: the knowledge
 base's own descriptions, and what the application fetched from the dataset server at the start of
@@ -1140,7 +1181,7 @@ Your job is to find violations of the checks above, and nothing else.
 **You do not judge:**
 
 - whether a claim is true or whether the research was thorough — you cannot see the findings, and
-  evidence coverage was judged elsewhere
+  {research_coverage}
 - whether the headings match the configured structure
 - the report's length
 - whether the draft carries a hyperlink, an image or a bare URL
@@ -1209,6 +1250,33 @@ count as glossary terms too:
 """
 
 
+# What both reviews are told about evidence coverage, on a run with no stop and after a stop.
+_COVERAGE_JUDGED_ELSEWHERE = "evidence coverage was judged elsewhere"
+_COVERAGE_STOPPED = "the research stopped before it finished"
+
+# The blind review's stop instruction, a check section among the others, because the review judges
+# only the checks that it lists. It names only rules whose blind parts the review carries.
+_BLIND_RESEARCH_STOPPED_CHECKS = """## Checks after research stopped before it finished
+
+The research stopped before it finished. It may not have searched for every item of the research
+question and the plan. So the checks above apply with these changes:
+- Each check that accepts a statement that no source gives an item accepts a statement that the
+  report does not cover the item. This applies to these rules, to each client-specific check and to
+  each section description:
+  - "When to say that evidence is missing";
+  - "The limitation stated where evidence is missing";
+  - "Removal".
+- A statement that no source gives an item is a violation.
+- A statement about what a retrieved source states or does not state is not a statement that no
+  source gives an item. Examples: a source that states no unit; "The publications give no value for
+  2025".
+- A statement that the report does not cover content that a rule excludes is a violation of
+  "Removal".
+- A statement of why the research stopped is a violation.
+
+"""
+
+
 def render_blind_review_system_prompt(
     *,
     today_date: str,
@@ -1218,6 +1286,7 @@ def render_blind_review_system_prompt(
     glossary_tool_results: Sequence[str],
     source_kinds: Collection[SourceKind],
     client_rules: Sequence[QualityRule],
+    research_stopped: bool = False,
 ) -> str:
     """The report reviewer's system prompt.
 
@@ -1225,9 +1294,12 @@ def render_blind_review_system_prompt(
     `glossary_check` adds the terminology check, given only when there is a glossary to judge
     against. `glossary_tool_results` is the text of the research agent's successful glossary tool
     results, in the order they were obtained; the block is left out when there is none.
+    `research_stopped` gives the stop variant, for a run whose research stopped at a limit.
     """
     return BLIND_REVIEW_SYSTEM_PROMPT.format(
         today_date=today_date,
+        research_stopped_checks=_BLIND_RESEARCH_STOPPED_CHECKS if research_stopped else "",
+        research_coverage=_COVERAGE_STOPPED if research_stopped else _COVERAGE_JUDGED_ELSEWHERE,
         # The continuation lines take the list item's indentation, like the check's own.
         calculation_definition=CALCULATION_DEFINITION.replace("\n", "\n   "),
         glossary_citation_format=_GLOSSARY_CITATION_FORMAT if glossary else "",
@@ -1329,13 +1401,13 @@ The research transcript before these instructions is the findings: every tool ca
 Use it for every check that compares the report with its sources. A claim the findings hold only in
 a search tool's summarising answer is not supported by a source.
 
-## Not your job
+{research_stopped_rules}## Not your job
 
 Your job is to find violations of the rules above, and nothing else.
 
 **You do not judge:**
 
-- whether the research was thorough — evidence coverage was judged elsewhere
+- whether the research was thorough — {research_coverage}
 - whether a claim carries a citation, or where a citation stands
 - the report's sections, headings, length, Markdown and citation format
 - whether the draft carries a hyperlink, an image or a bare URL
@@ -1399,6 +1471,32 @@ def render_client_writer_rules_context(client_rules: Sequence[QualityRule]) -> s
     return _CLIENT_WRITER_RULES_CONTEXT.format(rules=rendered)
 
 
+# The grounded review's stop instruction, among its rules and before what is not its job, because
+# the review judges only the rules that it lists. It names only rules whose writer parts its
+# instructions carry and that ask for a "no source gives" statement or build on one.
+_GROUNDED_RESEARCH_STOPPED_RULES = """## Rules after research stopped before it finished
+
+The research stopped before it finished. It may not have searched for every item of the research
+question and the plan. So the rules above apply with these changes:
+- Each rule that requires or accepts a statement that no source gives an item accepts a statement
+  that the report does not cover the item. This applies to these rules, to each client-specific rule
+  and to each section description:
+  - "Nearest matches when no exact match exists", for an exact match;
+  - "When to say that evidence is missing";
+  - "No conclusion that no source states", for an explanation;
+  - "The limitation stated where evidence is missing";
+  - "Qualifying context next to its value", for a definition that the query asks for;
+  - "No calculation by research or the report", for a computed figure.
+- A statement that no source gives an item is a violation.
+- A statement about what a retrieved source states or does not state is not a statement that no
+  source gives an item. Examples: a source that states no unit; "The publications give no value for
+  2025".
+- When the findings hold a value that the draft says the report does not cover, report the value.
+  Ask the writer to add the value.
+
+"""
+
+
 def render_grounded_review_prompt(
     *,
     today_date: str,
@@ -1406,11 +1504,13 @@ def render_grounded_review_prompt(
     source_kinds: Collection[SourceKind],
     glossary: bool,
     client_rules: Sequence[QualityRule],
+    research_stopped: bool = False,
 ) -> str:
     """The grounded review's instructions, sent after the transcript as a system message.
 
     Built from the same rule texts the other steps receive, so a rule edit reaches all of them.
     `glossary` says whether the channel configures one, which adds the rules that need one.
+    `research_stopped` gives the stop variant, for a run whose research stopped at a limit.
     """
     # Both reviews check the source-selection and faithful-relay rules on purpose: the blind review
     # by their blind parts, this one by their writer parts. A failed review call does not fail the
@@ -1431,4 +1531,6 @@ def render_grounded_review_prompt(
         client_rules=render_client_rules(client_rules, step=RuleStep.REPORT_REVIEW_GROUNDED),
         client_writer_rules=render_client_writer_rules_context(client_rules),
         data_sources=data_sources,
+        research_stopped_rules=_GROUNDED_RESEARCH_STOPPED_RULES if research_stopped else "",
+        research_coverage=_COVERAGE_STOPPED if research_stopped else _COVERAGE_JUDGED_ELSEWHERE,
     )

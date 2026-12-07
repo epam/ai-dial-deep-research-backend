@@ -27,6 +27,7 @@ from dial_deep_research.app.research.state import build_initial_state
 from dial_deep_research.app_properties import DEFAULT_REPORT_STRUCTURE, ApplicationProperties
 from tests.citation_fakes import no_lookups
 from tests.dial_spies import ChoiceSpy
+from tests.limits_fakes import dial_with_window, unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 pytestmark = pytest.mark.usefixtures("debug_stages_shown")
@@ -278,6 +279,7 @@ async def test_a_stage_is_open_before_the_graph_runs(monkeypatch: MonkeyPatch) -
         _approved_prep_state(),
         properties=_properties(),
         data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(),
     )
 
     assert choice.stage_titles == [_INITIAL_ACTIVITY]
@@ -291,6 +293,7 @@ async def test_a_finished_run_leaves_no_stage_open(monkeypatch: MonkeyPatch) -> 
         _approved_prep_state(),
         properties=_properties(),
         data_sources=DataSources(text="The topics map."),
+        dial=dial_with_window(),
     )
 
     assert choice.open_stages == []
@@ -307,6 +310,7 @@ async def test_a_failing_run_closes_the_stage_and_keeps_the_error(monkeypatch: M
             _approved_prep_state(),
             properties=_properties(),
             data_sources=DataSources(text="The topics map."),
+            dial=dial_with_window(),
         )
 
     assert choice.open_stages == []
@@ -340,6 +344,9 @@ async def test_research_review_names_its_work_before_calling_a_model(
         emit_result_stage=lambda _outcome: None,
         emit_activity=seen.append,
         glossary=None,
+        limits=unreached_limits(),
+        prefix_tokens=0,
+        emit_research_stopped=lambda _outcome: None,
     )
 
     with pytest.raises(RuntimeError):

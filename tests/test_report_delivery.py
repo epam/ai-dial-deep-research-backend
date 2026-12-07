@@ -64,8 +64,15 @@ def _make_runner(*, content_already_streamed: bool = False) -> tuple[ResearchRun
     return runner, choice
 
 
-def _settle(runner: ResearchRunner, report: str, *, transcript: list[Any] | None = None) -> None:
-    """Put the runner in the state the graph leaves it in: a transcript and a settled draft."""
+def _settle(
+    runner: ResearchRunner,
+    report: str,
+    *,
+    transcript: list[Any] | None = None,
+    research_stopped_by: str | None = None,
+) -> None:
+    """Put the runner in the state the graph leaves it in: a transcript and a settled draft, and
+    the limit that stopped research, if one did."""
     runner._handle_part(
         ValuesStreamPart(
             type="values",
@@ -75,6 +82,7 @@ def _settle(runner: ResearchRunner, report: str, *, transcript: list[Any] | None
                     transcript if transcript is not None else [HumanMessage(content="q")]
                 ),
                 "reports": [report],
+                "research_stopped_by": research_stopped_by,
             },
             interrupts=(),
         )
@@ -198,6 +206,7 @@ _DATASETS_TABLE = ServerReferencesTable(
 
 _REFERENCES_HEADING = "References"
 _REFERENCES_EMPTY_TEXT = "This report cites no source."
+_RESEARCH_STOPPED_NOTE = "Research stopped early, so this report may be incomplete."
 
 
 def _with_empty_section(text: str) -> str:
@@ -223,6 +232,7 @@ async def _deliver(
     references_tables: tuple[ServerReferencesTable, ...] = (),
     glossary: ServerGlossary | None = None,
     data_sources: DataSources | None = None,
+    research_stopped_note: str = _RESEARCH_STOPPED_NOTE,
 ) -> None:
     """Deliver the settled report. Every delivery appends the References section, so a test that
     configures no table for its sources gets the section's cited-nothing text."""
@@ -249,6 +259,7 @@ async def _deliver(
         references_tables=references_tables,
         glossary=glossary,
         data_sources=data_sources or DataSources(text="The topics map."),
+        research_stopped_note=research_stopped_note,
     )
 
 
@@ -334,6 +345,66 @@ async def test_preparation_text_still_gets_its_separator() -> None:
     await _deliver(runner, tool=_sharing_tool(urls={"442": _URL}))
 
     assert choice.content.startswith("\n\nDefaults rise. ")
+
+
+async def test_a_stopped_runs_content_starts_with_the_note() -> None:
+    runner, choice = _make_runner()
+    _settle(runner, "Defaults rise. [doc 442, page 3]", research_stopped_by="time")
+
+    await _deliver(runner, tool=_sharing_tool(urls={"442": _URL}))
+
+    assert choice.content.startswith(f"{_RESEARCH_STOPPED_NOTE}\n\nDefaults rise. ")
+    assert choice.content.count(_RESEARCH_STOPPED_NOTE) == 1
+
+
+async def test_the_note_follows_the_separator_when_preparation_streamed_text() -> None:
+    runner, choice = _make_runner(content_already_streamed=True)
+    _settle(runner, "Defaults rise. [doc 442, page 3]", research_stopped_by="context")
+
+    await _deliver(runner, tool=_sharing_tool(urls={"442": _URL}))
+
+    assert choice.content.startswith(f"\n\n{_RESEARCH_STOPPED_NOTE}\n\nDefaults rise. ")
+
+
+async def test_a_complete_run_carries_no_note() -> None:
+    runner, choice = _make_runner()
+    _settle(runner, "Defaults rise. [doc 442, page 3]")
+
+    await _deliver(runner, tool=_sharing_tool(urls={"442": _URL}))
+
+    assert _RESEARCH_STOPPED_NOTE not in choice.content
+    assert choice.content.startswith("Defaults rise. ")
+
+
+async def test_every_annotation_still_claims_its_tag_after_the_note() -> None:
+    runner, choice = _make_runner()
+    _settle(runner, "One [doc 442, page 3]. Two [doc 12, page 1].", research_stopped_by="time")
+
+    await _deliver(runner, tool=_sharing_tool(urls={"442": _URL, "12": _OTHER_URL}))
+
+    annotations = _annotations(choice)
+    assert len(annotations) == 2
+    for annotation in annotations:
+        tag = f'<cit data-id="{annotation["target"]["selector"]["id"]}"></cit>'
+        assert choice.content.index(tag) > len(_RESEARCH_STOPPED_NOTE)
+
+
+async def test_the_citation_step_does_not_process_the_note() -> None:
+    """The note is outside the draft: a citation marker in it is neither shared nor converted."""
+    note = "Research stopped early, so this report may not cover [doc 12, page 1]."
+    runner, choice = _make_runner()
+    _settle(runner, "Defaults rise. [doc 442, page 3]", research_stopped_by="time")
+    calls: list[list[int]] = []
+
+    await _deliver(
+        runner,
+        tool=_sharing_tool(urls={"442": _URL, "12": _OTHER_URL}, calls=calls),
+        research_stopped_note=note,
+    )
+
+    assert calls == [[442]]
+    assert choice.content.startswith(f"{note}\n\nDefaults rise. ")
+    assert [a["body"]["title"] for a in _annotations(choice)] == ["doc 442, page 3"]
 
 
 async def test_a_turn_with_no_report_delivers_nothing() -> None:

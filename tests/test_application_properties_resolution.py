@@ -148,6 +148,9 @@ def test_schema_endpoint_serves_unwrapped_schema(client: TestClient) -> None:
     assert set(schema["properties"]) == {
         "max_research_iterations",
         "max_research_graph_steps",
+        "max_research_minutes",
+        "max_research_context_fraction",
+        "research_stopped_note",
         "default_report_structure",
         "max_report_words",
         "max_report_versions",

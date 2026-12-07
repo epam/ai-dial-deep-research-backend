@@ -7,6 +7,7 @@ from dial_deep_research.utils.dial_stages import (
     DialStageReportFormatter,
     DialStageReportReviewFormatter,
     DialStageResearchReviewFormatter,
+    DialStageResearchStoppedFormatter,
     DialStageToolCallFormatter,
     PendingToolCall,
     ReviewTally,
@@ -312,3 +313,32 @@ class TestToolCallEvent:
         [record] = caplog.records
         assert record.levelno == logging.DEBUG
         assert "outcome=error" in record.getMessage()
+
+
+@pytest.mark.parametrize(("limit", "name"), [("time", "time limit"), ("context", "context limit")])
+def test_the_research_stopped_title_names_the_limit(limit: str, name: str) -> None:
+    title = DialStageResearchStoppedFormatter.format_title(limit=limit)
+
+    assert title == f"[RESEARCH STOPPED] {name} reached - proceeding to report ⚠️"
+
+
+def test_the_time_stop_body_gives_the_elapsed_minutes_beside_the_limit() -> None:
+    body = DialStageResearchStoppedFormatter.format_time_body(
+        research_iteration=3, elapsed_minutes=61.04, max_minutes=60
+    )
+
+    assert "**Iteration** 3" in body
+    assert "research ran for 61.0 minutes, and the limit is 60 minutes." in body
+
+
+def test_the_context_stop_body_gives_the_size_the_limit_and_the_window() -> None:
+    body = DialStageResearchStoppedFormatter.format_context_body(
+        research_iteration=2,
+        next_call_tokens=760_000,
+        token_limit=750_000,
+        context_window=1_000_000,
+    )
+
+    assert "**Iteration** 2" in body
+    assert "760,000" in body and "750,000" in body and "1,000,000" in body
+    assert body.index("760,000") < body.index("750,000") < body.index("1,000,000")

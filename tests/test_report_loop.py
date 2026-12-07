@@ -96,6 +96,7 @@ def _state(**overrides: Any) -> Any:
         "reports": [],
         "report_reviews": [],
         "report_revision_failed": False,
+        "research_stopped_by": None,
     }
     return {**state, **overrides}
 

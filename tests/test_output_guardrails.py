@@ -243,6 +243,7 @@ def _state() -> dict[str, Any]:
         "reports": ["## Overview\n\nA draft."],
         "report_reviews": [],
         "report_revision_failed": False,
+        "research_stopped_by": None,
     }
 
 
@@ -286,14 +287,10 @@ async def test_the_report_review_node_routes_each_client_check_to_its_review(
 
 @pytest.mark.parametrize(("glossary", "present"), [(_GLOSSARY, True), (None, False)])
 def test_the_research_agent_gets_the_glossary_search_rule_on_a_glossary_channel(
-    monkeypatch: pytest.MonkeyPatch, glossary: GlossaryTools | None, present: bool
+    glossary: GlossaryTools | None, present: bool
 ) -> None:
-    captured: dict[str, Any] = {}
-    monkeypatch.setattr(nodes, "create_agent", lambda **kwargs: captured.update(kwargs))
-    monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: None)
-    nodes.build_research_agent(
+    system_prompt = nodes.render_research_agent_system_prompt(
         source_kinds=BOTH_SOURCE_KINDS,
-        tools=[],
         today_date="2026-10-08",
         client_name="ACME",
         data_sources="x",
@@ -301,7 +298,7 @@ def test_the_research_agent_gets_the_glossary_search_rule_on_a_glossary_channel(
         client_rules=[],
         glossary=glossary,
     )
-    assert ("### Glossary terms\n" in captured["system_prompt"]) is present
+    assert ("### Glossary terms\n" in system_prompt) is present
 
 
 def test_a_figure_no_source_gives_is_not_excluded_content() -> None:

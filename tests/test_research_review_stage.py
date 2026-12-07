@@ -23,6 +23,7 @@ from dial_deep_research.app.history import CrossTurnPrepState, Plan
 from dial_deep_research.app.research import graph as graph_module
 from dial_deep_research.app.research import nodes
 from dial_deep_research.app.research.graph import build_research_graph
+from dial_deep_research.app.research.limits import ResearchLimits, TimeStop
 from dial_deep_research.app.research.nodes import (
     RESEARCH_REVIEW_ACTIVITY,
     ResearchBudgetExhausted,
@@ -34,6 +35,7 @@ from dial_deep_research.app.research.state import build_initial_state
 from dial_deep_research.app_properties import ReportSection
 from tests.citation_fakes import no_lookups
 from tests.dial_spies import ChoiceSpy
+from tests.limits_fakes import unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.usefixtures("debug_stages_shown")]
@@ -88,6 +90,9 @@ def _review_node(
         emit_result_stage=outcomes.append,
         emit_activity=lambda _title: None,
         glossary=None,
+        limits=unreached_limits(),
+        prefix_tokens=0,
+        emit_research_stopped=lambda _outcome: None,
     )
     return node, outcomes
 
@@ -275,6 +280,9 @@ async def test_a_failed_review_call_emits_nothing_and_ends_the_turn(
         emit_result_stage=outcomes.append,
         emit_activity=lambda _title: None,
         glossary=None,
+        limits=unreached_limits(),
+        prefix_tokens=0,
+        emit_research_stopped=lambda _outcome: None,
     )
 
     with pytest.raises(RuntimeError):
@@ -308,17 +316,28 @@ async def test_the_runner_renders_the_outcome_beside_the_open_activity_stage() -
 
 
 async def _run_graph_with_the_cap_reached(
-    monkeypatch: MonkeyPatch, *, max_research_iterations: int
+    monkeypatch: MonkeyPatch,
+    *,
+    max_research_iterations: int,
+    limits: ResearchLimits | None = None,
+    agent_stops: bool = False,
+    start_iteration: int | None = None,
 ) -> tuple[dict[str, Any], list[Any], list[str]]:
     """Drive a whole run whose research ends on the cap, collecting what each emitter reported.
 
     The run starts one iteration short of the cap, so the stubbed research-agent's one pass reaches
     the router in the state a real run would after its last permitted iteration. A version budget
     of one turns the report review off, so the run needs no review model.
+
+    `start_iteration` starts the run earlier. With `agent_stops`, the stubbed research-agent
+    checks `limits` as its limits middleware does, so a limit already reached stops it.
     """
+    limits = limits or unreached_limits()
 
     class _ResearchAgent:
         async def ainvoke(self, agent_input: dict[str, Any], config: Any = None) -> dict[str, Any]:
+            if agent_stops:
+                limits.check(next_call_tokens=lambda: 0)
             return {"messages": agent_input["messages"]}
 
     class _ReportModel:
@@ -332,6 +351,7 @@ async def _run_graph_with_the_cap_reached(
     monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: _ReportModel())
     findings: list[Any] = []
     exhausted: list[Any] = []
+    stopped: list[Any] = []
     order: list[str] = []
     compiled = build_research_graph(
         tools=[],
@@ -361,15 +381,22 @@ async def _run_graph_with_the_cap_reached(
         emit_report_revision_failed=lambda _outcome: order.append("revision-failed"),
         emit_report_budget_exhausted=lambda _outcome: order.append("report-budget-exhausted"),
         emit_activity=lambda title: order.append(f"activity:{title}"),
+        limits=limits,
+        emit_research_stopped=lambda outcome: (
+            stopped.append(outcome),
+            order.append("research-stopped"),
+        ),
     )
 
     prep = CrossTurnPrepState(
         current_query="q", plan=Plan(steps=["step one"]), plan_approved=True, research_started=True
     )
     initial = build_initial_state(prep)
-    initial["research_iteration"] = max_research_iterations - 1
+    initial["research_iteration"] = (
+        max_research_iterations - 1 if start_iteration is None else start_iteration
+    )
     final = await compiled.ainvoke(initial)
-    return final, exhausted + findings, order
+    return final, exhausted + findings + stopped, order
 
 
 async def test_the_cap_announces_the_review_it_skipped(monkeypatch: MonkeyPatch) -> None:
@@ -411,3 +438,142 @@ async def test_the_runner_renders_the_exhausted_budget_without_a_duration() -> N
     assert "**Iteration** 10 of at most 10" in stage.body
     assert "without a coverage review" in stage.body
     assert stage.closed
+
+
+# --- A stop at a research limit ------------------------------------------------------------------
+
+
+def _limits_past_the_time_limit() -> ResearchLimits:
+    """Research limits whose hour has already passed at their first check."""
+    now = [0.0]
+    limits = ResearchLimits(
+        max_minutes=60, context_fraction=0.75, context_window=None, clock=lambda: now[0]
+    )
+    limits.start()
+    now[0] = 61 * 60
+    return limits
+
+
+async def test_a_stop_at_research_review_makes_no_call_and_opens_no_stage(
+    monkeypatch: MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    model = _FakeReviewModel(ResearchReview(assessment=_ASSESSMENT, next_steps=_STEPS))
+    monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: model)
+    activities: list[str] = []
+    outcomes: list[ResearchReviewOutcome] = []
+    stopped: list[nodes.ResearchStopped] = []
+    node = nodes.make_research_review_node(
+        source_kinds=BOTH_SOURCE_KINDS,
+        client_rules=(),
+        today_date="2026-08-14",
+        max_research_iterations=10,
+        data_sources="The topics map.",
+        emit_result_stage=outcomes.append,
+        emit_activity=activities.append,
+        glossary=None,
+        limits=_limits_past_the_time_limit(),
+        prefix_tokens=0,
+        emit_research_stopped=stopped.append,
+    )
+
+    with caplog.at_level(logging.INFO):
+        update = await node(_reviewed_state())
+
+    assert update == {"research_stopped_by": "time"}
+    assert model.calls == 0
+    assert activities == [] and outcomes == []
+    [outcome] = stopped
+    assert isinstance(outcome.stop, TimeStop) and outcome.research_iteration == 1
+    records = [r.getMessage() for r in caplog.records if "Research stopped" in r.getMessage()]
+    assert len(records) == 1
+    assert "limit=time research_iteration=1 elapsed_minutes=61.0 max_minutes=60" in records[0]
+    assert "Research iteration reviewed" not in caplog.text
+
+
+async def test_a_stop_inside_an_iteration_goes_to_the_report_without_a_review(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    final, reported, order = await _run_graph_with_the_cap_reached(
+        monkeypatch,
+        max_research_iterations=10,
+        limits=_limits_past_the_time_limit(),
+        agent_stops=True,
+        start_iteration=0,
+    )
+
+    assert final["research_stopped_by"] == "time"
+    assert final["reports"]
+    [outcome] = reported
+    assert isinstance(outcome, nodes.ResearchStopped) and outcome.research_iteration == 1
+    assert "activity:Reviewing the research findings" not in order
+    assert order.index("research-stopped") < order.index("activity:Writing the report")
+
+
+async def test_a_stop_at_research_review_goes_to_the_report(monkeypatch: MonkeyPatch) -> None:
+    final, reported, order = await _run_graph_with_the_cap_reached(
+        monkeypatch,
+        max_research_iterations=10,
+        limits=_limits_past_the_time_limit(),
+        start_iteration=0,
+    )
+
+    assert final["research_stopped_by"] == "time"
+    [outcome] = reported
+    assert isinstance(outcome, nodes.ResearchStopped)
+    assert "activity:Reviewing the research findings" not in order
+    assert order.index("research-stopped") < order.index("activity:Writing the report")
+
+
+@pytest.mark.parametrize("max_research_iterations", [10, 1])
+async def test_a_stop_on_the_last_iteration_is_announced_as_a_stop(
+    monkeypatch: MonkeyPatch, caplog: pytest.LogCaptureFixture, max_research_iterations: int
+) -> None:
+    with caplog.at_level(logging.INFO):
+        final, reported, order = await _run_graph_with_the_cap_reached(
+            monkeypatch,
+            max_research_iterations=max_research_iterations,
+            limits=_limits_past_the_time_limit(),
+            agent_stops=True,
+        )
+
+    assert final["research_stopped_by"] == "time"
+    [outcome] = reported
+    assert isinstance(outcome, nodes.ResearchStopped)
+    assert outcome.research_iteration == max_research_iterations
+    assert "budget-exhausted" not in order
+    assert "Research iteration budget exhausted" not in caplog.text
+    assert "Research stopped at a limit: limit=time" in caplog.text
+
+
+async def test_a_run_with_no_stop_records_none(monkeypatch: MonkeyPatch) -> None:
+    final, reported, order = await _run_graph_with_the_cap_reached(
+        monkeypatch, max_research_iterations=10, agent_stops=True
+    )
+
+    assert final["research_stopped_by"] is None
+    assert "research-stopped" not in order
+    assert "budget-exhausted" in order
+
+
+async def test_a_report_written_after_the_time_limit_is_not_a_stop(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """Research finishes in time, and the clock passes the limit while the report is written. The
+    report steps read the recorded stop, never the clock, so the run counts as complete."""
+    reads = iter([0.0, 59 * 60.0])
+    limits = ResearchLimits(
+        max_minutes=60,
+        context_fraction=0.75,
+        context_window=None,
+        clock=lambda: next(reads, 120 * 60.0),
+    )
+    limits.start()
+
+    final, _reported, order = await _run_graph_with_the_cap_reached(
+        monkeypatch, max_research_iterations=10, limits=limits, agent_stops=True
+    )
+
+    assert final["reports"]
+    assert final["research_stopped_by"] is None
+    assert limits.stop is None
+    assert "research-stopped" not in order

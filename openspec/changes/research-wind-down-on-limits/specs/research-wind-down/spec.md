@@ -290,11 +290,11 @@ review's among its rules. A run whose research did not stop SHALL use the base t
 
 ### Requirement: After a stop, the reviews accept "does not cover" and reject "no source gives"
 
-Each review's stop instruction SHALL say that a statement that the report does not cover an item
-takes the place of a statement that no source gives it, so every check that accepts the second
-statement accepts the first. It SHALL say that a statement that no source gives an item is a
-violation. It SHALL say that a statement of what a retrieved source states or does not state is not
-such a statement, as for the writer.
+Each review's stop instruction SHALL say that every check that accepts a statement that no source
+gives an item accepts a statement that the report does not cover the item. It SHALL say that a
+statement that no source gives an item is a violation. It SHALL say that a statement of what a
+retrieved source states or does not state is not a statement that no source gives an item, as for
+the writer.
 
 #### Scenario: The reviews accept a statement that the report does not cover an item
 

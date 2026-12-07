@@ -36,6 +36,7 @@ from dial_deep_research.app import tool_failures
 from dial_deep_research.app.research import nodes
 from dial_deep_research.app.research.tools import build_finish_iteration_tool
 from dial_deep_research.app.tool_failures import RetryVerdict
+from tests.limits_fakes import unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 # Shaped like a DIAL Core deployment URL, so an HTTP error's own message carries an internal-looking
@@ -173,14 +174,18 @@ class _Harness:
         async with self.server.session_manager.run():
             tools = await self.client.get_tools()
             agent = nodes.build_research_agent(
-                source_kinds=BOTH_SOURCE_KINDS,
-                client_rules=(),
                 tools=[*tools, build_finish_iteration_tool()],
-                today_date="2026-09-22",
-                client_name="ACME",
-                data_sources="The topics map.",
-                data_sources_instructions="",
-                glossary=None,
+                system_prompt=nodes.render_research_agent_system_prompt(
+                    source_kinds=BOTH_SOURCE_KINDS,
+                    client_rules=(),
+                    today_date="2026-09-22",
+                    client_name="ACME",
+                    data_sources="The topics map.",
+                    data_sources_instructions="",
+                    glossary=None,
+                ),
+                limits=unreached_limits(),
+                prefix_tokens=0,
             )
             # `research_iteration` is the research graph's channel the agent's iteration counter
             # increments; the agent runs here without that graph around it.

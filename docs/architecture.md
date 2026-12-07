@@ -323,42 +323,47 @@ never a model decision:
 
 > `START → (research-agent on a fresh run; on a resumed run, the node the snapshot's resume point
 > names — research-agent, research-review, report or report-review) →` and from research-agent
-> on: `research-agent → (research-review when another iteration may still run, else report —
-> the last permitted iteration's findings go to the report without a review call) →
-> (research-agent when research-review returns a non-empty next plan, else report) → (END when
-> this call was a revision whose own model call failed, or when the draft is the last version the
-> budget permits — it is delivered without review — else report-review) → (report when the
-> draft's measured word count exceeds the ceiling or report-review asks for a revision, else
-> END)`
+> on: `research-agent → (report when research stopped at a limit; else research-review when
+> another iteration may still run, else report — the last permitted iteration's findings go to the
+> report without a review call) → (report when research stopped at a limit; else research-agent
+> when research-review returns a non-empty next plan, else report) → (END when this call was a
+> revision whose own model call failed, or when the draft is the last version the budget permits —
+> it is delivered without review — else report-review) → (report when the draft's measured word
+> count exceeds the ceiling or report-review asks for a revision, else END)`
 
 ```mermaid
 flowchart TD
     start(["START"]) --> entry{"fresh run, or resumed<br/>from a failed run's snapshot?"}
     entry -->|"fresh"| seed["Seed state from CrossTurnPrepState:<br/>query + approved plan as the<br/>first iteration's instruction"]
-    seed --> model
+    seed --> hook
     entry -->|"resumed: every channel<br/>seeded from the snapshot"| resume_point{"the snapshot's<br/>resume point"}
-    resume_point -->|"research"| model
-    resume_point -->|"research review"| research_review
+    resume_point -->|"research"| hook
+    resume_point -->|"research review"| review_gate
     resume_point -->|"report"| report
     resume_point -->|"report review"| report_review
 
     subgraph research_agent_sub["research-agent node — one iteration of a create_agent loop,<br/>counted when it returns"]
-        model["Model call<br/>tool_choice = any → it must call a tool"]
+        hook{"limits middleware, before every<br/>model call: the image budget, then<br/>the time and context limits"}
+        hook -->|"below both limits"| model["Model call<br/>tool_choice = any → it must call a tool"]
+        hook -->|"a limit is reached"| stopped["The loop ends before the call;<br/>every tool call already has its result"]
         model --> which{"which tool<br/>did it call?"}
         which -->|"an MCP tool"| mcp["The tool runs; its result, or an<br/>error result with a retry verdict,<br/>is appended to the transcript"]
-        mcp --> model
+        mcp --> hook
         which -->|"update_status, alongside<br/>the step's first real tool call"| status["The runner replaces the open<br/>activity stage with this title;<br/>no result stage, no research done"]
-        status --> model
+        status --> hook
         which -->|"finish_iteration"| fin["finish_iteration is declared<br/>return_direct = True:<br/>the loop returns as soon as this tool<br/>runs, with no further model call"]
         which -.->|"a message with no tool call —<br/>the loop's other exit"| blocked["unreachable:<br/>tool_choice = any forbids it"]
     end
 
-    fin -->|"the only way a research-agent<br/>iteration can end"| itgate{"another iteration<br/>permitted by the cap?"}
-    itgate -->|yes| research_review["research-review node<br/>independent structured LLM call<br/>→ assessment + next_steps,<br/>and one DIAL stage"]
+    stopped -->|"research stopped at a limit: the node<br/>records it, announced by a closing stage"| report
+    fin -->|"the model's only way to<br/>end an iteration"| itgate{"another iteration<br/>permitted by the cap?"}
+    itgate -->|yes| review_gate{"research-review node, first:<br/>is a research limit reached?"}
     itgate -->|"no — a 'continue' verdict could<br/>not be acted on, so the last<br/>iteration is not reviewed,<br/>announced by a closing stage"| report
+    review_gate -->|"yes — no call and no activity stage;<br/>the stop is recorded and<br/>announced by a closing stage"| report
+    review_gate -->|no| research_review["research-review call<br/>independent structured LLM call<br/>→ assessment + next_steps,<br/>and one DIAL stage"]
     research_review --> route{"next_steps non-empty?"}
     route -->|yes| nextplan["Inject the next steps as<br/>the next iteration's instruction"]
-    nextplan --> model
+    nextplan --> hook
     route -->|no| report["report node<br/>LLM call over the whole findings<br/>transcript → the first draft, or a<br/>revision when a draft already exists"]
     report --> afterreport{"deliver now,<br/>or review the draft?"}
     afterreport -->|"this call was a revision whose<br/>own model call failed —<br/>the previous draft stands,<br/>announced by a closing stage"| finaldone(["END"])
@@ -369,9 +374,10 @@ flowchart TD
     reroute -->|no| finaldone
 ```
 
-**A research-agent iteration ends only when `finish_iteration` is called.** Two mechanisms give
-that guarantee, and together they mean research-agent cannot stop early, cannot write its own
-summary, and cannot reach the report without a research-review verdict:
+**A research-agent iteration ends when `finish_iteration` is called, or when research stops at a
+limit.** Two mechanisms make `finish_iteration` the model's only exit, and together they mean
+research-agent cannot stop early, cannot write its own summary, and cannot reach the report
+without a research-review verdict unless the app stops research:
 
 - **Forced tool choice** — every model call is issued with `tool_choice="any"`, so each step calls
   some tool. A message carrying no tool call is what would normally end a `create_agent` loop, so
@@ -380,11 +386,15 @@ summary, and cannot reach the report without a research-review verdict:
   with no further model call. The tool is a no-op signal: it ends the iteration and nothing more,
   leaving review-vs-report to the graph.
 
+The other exit is the app's: research-agent's limits middleware ends the loop before a model call
+once research reaches a limit (see the research limits below).
+
 The spec sentence that owns the rule:
 
-> A research-agent iteration SHALL therefore end **only** when research-agent calls
-> `finish_iteration`. That tool SHALL be declared `return_direct=True`, so the agent loop returns
-> as soon as it executes, with no further model round-trip.
+> A research-agent iteration SHALL therefore end only when research-agent calls
+> `finish_iteration`, or when research stops at a limit (see **research-wind-down**).
+> `finish_iteration` SHALL be declared `return_direct=True`, so the agent
+> loop returns as soon as it executes, with no further model round-trip.
 
 **A resumed run enters where the failed run stopped.** The entry from `START` is a conditional
 edge whose router is fixed when the graph is built (`route_from_start` in
@@ -409,6 +419,7 @@ lists on every run, so a resumed run builds them exactly as a fresh one does:
 | `reports` | Each draft, in order; the last is the latest. | The report node |
 | `report_reviews` | One entry per report-review round: the draft number, the app rules' violations and both reviews' responses (absent when a call failed). | Report-review |
 | `report_revision_failed` | Whether the latest revision's call failed. | The report node |
+| `research_stopped_by` | The limit that stopped research, `time` or `context`; none while research has not stopped. | Research-agent, when its limits middleware stopped the agent; research-review, when its own check stops research |
 
 The plan list research-review and the writer receive is the approved plan followed by each
 review's next steps, with Plan 1 labelled as the approved plan. The report request asks the writer
@@ -474,17 +485,33 @@ The rest of the loop, in brief — each item is specified in the linked specs:
 - **Research-review**: an independent structured LLM call judging coverage; an empty next plan means
   the plan and the gaps the quality rules define are covered, so research is complete. It runs
   after every iteration except the last one the cap permits — a "continue" verdict there could not
-  be acted on, so that call is not made.
+  be acted on, so that call is not made. The node checks the research limits first; after a stop
+  it makes no call and opens no activity stage.
 - **Iteration cap**: `max_research_iterations` (an application property). The last permitted
   iteration hands its findings straight to the report, unreviewed, so a turn always ends with a
-  report; the hand-off is logged.
+  report; the hand-off is logged. A stop at a research limit on that iteration is reported as a
+  stop instead, because both research routers read the recorded stop first.
+- **Research limits** (the [research-wind-down](../openspec/specs/research-wind-down/spec.md)
+  spec, `app/research/limits.py`): research stops at the first of two limits, and the report is
+  written from the findings so far. The time limit is `max_research_minutes`, on a clock that
+  starts when the graph starts, so a resumed run starts its own. The context limit is reached when
+  research-agent's next model call would send at least `max_research_context_fraction` of the
+  model's context window. The runner reads that window from DIAL Core while the MCP tools load;
+  when DIAL Core reports no limit or the read fails, the run has no context check and one WARNING
+  says so. Research-agent's limits middleware checks both limits before every model call, and
+  research-review checks them before its call. The node that ends research records the stop in
+  `research_stopped_by`, emits the `[RESEARCH STOPPED]` stage and logs the INFO record. The research
+  record keeps the stop, so a run resumed at the report still knows of it.
 - **Report node**: the only node whose text becomes assistant content, and it is **appended once**,
   after the review loop settles on the draft to deliver. Nothing is streamed: a draft may still be
   revised and DIAL content is append-only, so no rejected draft ever reaches the user. The same node
   writes the first draft and every revision, branching on whether a draft already exists.
   Research-agent, research-review and report-review output never become assistant content;
   research-agent tool calls surface as timed DIAL debug stages. What reaches the user is that draft
-  after the delivery step below, the one permitted transformation between the two.
+  after the delivery step below. After a stop at a research limit, the channel's
+  `research_stopped_note` comes before it, as a paragraph of its own; that note is the one other
+  addition. After a stop, the writer's system prompt and both reviews' instructions are their stop
+  variants, selected by `research_stopped_by`.
 - **Report delivery** (`ResearchRunner._deliver_report`, `app/research/citations.py`,
   `app/research/references.py`, `app/research/file_sharing.py`,
   `app/research/document_metadata.py`,
@@ -677,7 +704,9 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   report-review call or a failed revision is absorbed rather than failing the turn. `1` skips
   report-review entirely.
 - **Debug stages**: the tool result stages, the research-review and report-review stages, the
-  exhausted-budget stages, the failed-revision stage and the snapshot stages are debug stages. The
+  exhausted-budget stages, the failed-revision stage, the `[RESEARCH STOPPED]` stage and the
+  snapshot stages are debug stages. The note at the top of a stopped run's report is assistant
+  content, so hiding the debug stages does not hide it. The
   app emits them only when the `SHOW_DEBUG_STAGES` env var is `true`, and it is `false` by default.
   The activity stage is always emitted, and logs and state do not depend on the setting. The
   bullets below describe each stage when it is emitted. See
@@ -718,6 +747,8 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   replaces the one before it, which is what closes it — a stage name can only be appended to, never
   rewritten. research-agent sets the title by calling `update_status`, and research-review, report
   and report-review each set it on entry, so no LLM call in the graph runs behind a silent screen.
+  Research-review sets none when it starts after a stop at a research limit, because it then makes
+  no call; the report's stage replaces the open one.
   The citation step replaces it once more after the graph finishes, and closes it before the report
   text is appended, so the content never arrives under an open stage; that step opens a stage only
   once it has work — a file-sharing call to make, or an edit to apply — because a draft citing
@@ -735,8 +766,10 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   for each nested run. Research-agent's node runs a compiled agent graph. The node passes its own
   config to that graph, because `create_agent` sets a `recursion_limit` of its own that only an
   explicitly passed config overrides. So every iteration gets its own budget of the channel's
-  size, and that loop is what the budget really limits: the outer graph's length is already fixed
-  by its own caps, at `2 × max_research_iterations + 2 × max_report_versions − 2` super-steps —
+  size, and that loop is what the budget really limits, unless a research limit stops it first;
+  the limits check shares the image budget's `before_model` hook, so it costs no super-step. The
+  outer graph's length is already fixed by its own caps, at
+  `2 × max_research_iterations + 2 × max_report_versions − 2` super-steps —
   24 at the default caps; the same formula gives 20 for a version budget of one, where the single
   report call is never reviewed. A research-agent that never calls `finish_iteration` exhausts the budget
   and the turn fails through the DIAL error protocol rather than returning a half-finished answer. A

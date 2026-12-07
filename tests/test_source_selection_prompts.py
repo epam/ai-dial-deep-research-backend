@@ -33,6 +33,7 @@ from dial_deep_research.app_properties import (
 )
 from dial_deep_research.utils.llm import LLMModelConfig, ReasoningEffortEnum
 from tests.citation_fakes import no_lookups
+from tests.limits_fakes import unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 
@@ -250,16 +251,13 @@ def _state() -> dict[str, Any]:
         "reports": ["## Overview\n\nA draft."],
         "report_reviews": [],
         "report_revision_failed": False,
+        "research_stopped_by": None,
     }
 
 
-def test_the_research_agent_prompt_carries_both_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
-    captured: dict[str, Any] = {}
-    monkeypatch.setattr(nodes, "create_agent", lambda **kwargs: captured.update(kwargs))
-    monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: None)
-    nodes.build_research_agent(
+def test_the_research_agent_prompt_carries_both_blocks() -> None:
+    prompt = nodes.render_research_agent_system_prompt(
         source_kinds=BOTH_SOURCE_KINDS,
-        tools=[],
         today_date="2026-09-29",
         client_name="ACME",
         data_sources="Datasets:\n[]",
@@ -267,7 +265,6 @@ def test_the_research_agent_prompt_carries_both_blocks(monkeypatch: pytest.Monke
         client_rules=[_CLIENT_RULE],
         glossary=None,
     )
-    prompt = captured["system_prompt"]
     assert (
         render_source_selection(RuleStep.RESEARCH_AGENT, source_kinds=BOTH_SOURCE_KINDS) in prompt
     )
@@ -292,6 +289,9 @@ async def test_research_review_prompt_carries_both_blocks(monkeypatch: pytest.Mo
         emit_activity=lambda _t: None,
         client_rules=[rule, _WRITER_ONLY],
         glossary=None,
+        limits=unreached_limits(),
+        prefix_tokens=0,
+        emit_research_stopped=lambda _outcome: None,
     )
 
     await node(_state())  # type: ignore[arg-type]
@@ -418,6 +418,9 @@ async def test_research_review_reasons(monkeypatch: pytest.MonkeyPatch) -> None:
         emit_activity=lambda _t: None,
         client_rules=[],
         glossary=None,
+        limits=unreached_limits(),
+        prefix_tokens=0,
+        emit_research_stopped=lambda _outcome: None,
     )
 
     await node(_state())  # type: ignore[arg-type]
@@ -454,14 +457,8 @@ async def test_report_review_reasons(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [c.reasoning_effort for c in configs] == [ReasoningEffortEnum.MEDIUM] * 2
 
 
-def test_the_research_agent_is_told_the_channels_kinds_of_source(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    captured: dict[str, Any] = {}
-    monkeypatch.setattr(nodes, "create_agent", lambda **kwargs: captured.update(kwargs))
-    monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: None)
-    nodes.build_research_agent(
-        tools=[],
+def test_the_research_agent_is_told_the_channels_kinds_of_source() -> None:
+    system_prompt = nodes.render_research_agent_system_prompt(
         today_date="2026-09-29",
         client_name="ACME",
         data_sources="x",
@@ -470,7 +467,7 @@ def test_the_research_agent_is_told_the_channels_kinds_of_source(
         client_rules=(),
         glossary=None,
     )
-    assert render_source_kinds({"document"}) in captured["system_prompt"]
+    assert render_source_kinds({"document"}) in system_prompt
 
 
 async def test_research_review_is_told_the_channels_kinds_of_source(
@@ -489,6 +486,9 @@ async def test_research_review_is_told_the_channels_kinds_of_source(
         source_kinds={"dataset"},
         client_rules=(),
         glossary=None,
+        limits=unreached_limits(),
+        prefix_tokens=0,
+        emit_research_stopped=lambda _outcome: None,
     )
 
     await node(_state())  # type: ignore[arg-type]

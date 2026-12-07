@@ -35,6 +35,7 @@ from dial_deep_research.utils.image_attachments import (
 from dial_deep_research.utils.pydantic_errors import validation_error_summary
 
 from .data_queries import DataQueryRecord
+from .limits import StopLimit
 from .prompts import ResearchReview
 from .state import ReportReviewRound
 
@@ -97,6 +98,9 @@ class ResearchSnapshot(BaseModel):
     reports: list[str]
     report_reviews: list[ReportReviewRound]
     report_revision_failed: bool
+    research_stopped_by: StopLimit | None = None
+    """The limit that stopped research; a record written without the field reads as one whose
+    research did not stop."""
     data_queries: str
     """The turn's data-query records as one JSON string (`encode_data_queries`). A client may
     rebuild a streamed answer with the DIAL SDK's chunk merge, which re-slots any list of objects
@@ -165,6 +169,7 @@ def _research_record(
         reports=channels["reports"],
         report_reviews=channels["report_reviews"],
         report_revision_failed=channels["report_revision_failed"],
+        research_stopped_by=channels["research_stopped_by"],
         data_queries=encode_data_queries(progress.data_queries),
     )
 

@@ -16,6 +16,7 @@ from dial_deep_research.app.history import CrossTurnPrepState, Plan
 from dial_deep_research.app.research import graph as graph_module
 from dial_deep_research.app.research import nodes
 from dial_deep_research.app.research.graph import build_research_graph
+from dial_deep_research.app.research.limits import ResearchLimits
 from dial_deep_research.app.research.prompts import (
     GROUNDED_REVIEW_SYSTEM_MESSAGE,
     REPORT_REQUEST,
@@ -40,6 +41,7 @@ from dial_deep_research.app.research.state import (
 from dial_deep_research.app_properties import ReportSection
 from tests.citation_fakes import no_lookups
 from tests.dial_spies import ChoiceSpy
+from tests.limits_fakes import unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 _PLAN_ID = "0123abcd0123abcd0123abcd0123abcd"
@@ -137,6 +139,7 @@ def _compile(
     *,
     entry: ResumePoint = ResumePoint.RESEARCH,
     prefetch_fails_on: int = 0,
+    limits: ResearchLimits | None = None,
 ) -> Any:
     monkeypatch.setattr(graph_module, "build_research_agent", lambda *a, **kw: _ResearchAgent())
     monkeypatch.setattr(nodes, "get_chat_model", lambda model_config: models)
@@ -175,6 +178,8 @@ def _compile(
         emit_report_revision_failed=lambda _outcome: None,
         emit_report_budget_exhausted=lambda _outcome: None,
         emit_activity=lambda _title: None,
+        limits=limits or unreached_limits(),
+        emit_research_stopped=lambda _outcome: None,
         entry=entry,
     )
 
@@ -367,3 +372,45 @@ async def test_a_resumed_run_that_fails_again_keeps_the_order_with_nothing_repea
     assert second.snapshot.reports == []
     assert _ids(second.messages) == _ids(first.messages)
     assert len(set(_ids(second.messages))) == len(second.messages)
+
+
+def _limits_past_the_time_limit() -> ResearchLimits:
+    """Research limits whose hour had already passed when research-review first checks them."""
+    now = [0.0]
+    limits = ResearchLimits(
+        max_minutes=60, context_fraction=0.75, context_window=None, clock=lambda: now[0]
+    )
+    limits.start()
+    now[0] = 61 * 60
+    return limits
+
+
+async def test_a_stop_survives_a_failed_report_and_its_resume(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The fresh run stops at research-review, then its first draft fails.
+    fresh_models = _Models(drafts=[_FailureError("quota")])
+    failed = await _stream_until_it_fails(
+        _compile(monkeypatch, fresh_models, limits=_limits_past_the_time_limit()),
+        _initial_state(),
+        entry=ResumePoint.RESEARCH,
+    )
+    assert fresh_models.research_review_calls == []
+
+    resumed = await _snapshot_of(failed)
+
+    assert resumed.snapshot.resume_at is ResumePoint.REPORT
+    assert resumed.snapshot.research_stopped_by == "time"
+    assert build_resumed_state(resumed)["research_stopped_by"] == "time"
+
+    # The resumed run has a clock of its own that is far from its limit, and the writer still
+    # gets the stop variant, because the state records the stop.
+    resumed_models = _Models(drafts=[_DRAFTS[0]], blind_reviews=[_BLIND], grounded_answers=["x"])
+    await _stream(
+        _compile(monkeypatch, resumed_models, entry=resumed.resume_at, limits=unreached_limits()),
+        dict(build_resumed_state(resumed)),
+        entry=resumed.resume_at,
+    )
+    [writer_call, *_] = resumed_models.writer_calls
+    assert "The research stopped before it finished." in str(writer_call[0].content)
+    assert "The research is complete." not in str(writer_call[0].content)

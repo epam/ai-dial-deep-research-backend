@@ -24,6 +24,7 @@ from dial_deep_research.app.research.snapshot import RESUME_POINT_NODES, ResumeP
 from dial_deep_research.app.research.state import build_initial_state
 from dial_deep_research.app_properties import QualityRule, ReportSection
 from tests.citation_fakes import no_lookups
+from tests.limits_fakes import unreached_limits
 from tests.mcp_fakes import BOTH_SOURCE_KINDS
 
 pytestmark = pytest.mark.asyncio
@@ -157,8 +158,18 @@ def _compile(**overrides: Any) -> Any:
         "emit_report_revision_failed": lambda _outcome: None,
         "emit_report_budget_exhausted": lambda _outcome: None,
         "emit_activity": lambda _title: None,
+        "limits": unreached_limits(),
+        "emit_research_stopped": lambda _outcome: None,
     }
     return build_research_graph(**{**arguments, **overrides})
+
+
+def _recording_prompt(received: dict[str, dict[str, Any]]) -> Any:
+    def render(**kwargs: Any) -> str:
+        received["render_research_agent_system_prompt"] = kwargs
+        return "Research-agent's system prompt."
+
+    return render
 
 
 async def test_the_channels_rules_and_kinds_of_source_reach_every_node(
@@ -177,20 +188,20 @@ async def test_the_channels_rules_and_kinds_of_source_reach_every_node(
 
         return build
 
-    builder_names = (
-        "build_research_agent",
-        "make_research_review_node",
-        "make_report_node",
-        "make_report_review_node",
-    )
+    builder_names = ("make_research_review_node", "make_report_node", "make_report_review_node")
     for builder_name in builder_names:
         monkeypatch.setattr(graph_module, builder_name, recording(builder_name))
+    # Research-agent's rules reach it through its system prompt, which the graph renders.
+    monkeypatch.setattr(
+        graph_module, "render_research_agent_system_prompt", _recording_prompt(received)
+    )
+    monkeypatch.setattr(graph_module, "build_research_agent", lambda **_kwargs: None)
     rules = (QualityRule(name="Dataset methodology", research_agent="Read the methodology pages."),)
     kinds = frozenset({"dataset"})
 
     _compile(client_rules=rules, source_kinds=kinds)
 
-    assert set(received) == set(builder_names)
+    assert set(received) == {*builder_names, "render_research_agent_system_prompt"}
     for kwargs in received.values():
         assert kwargs["client_rules"] == rules
         assert kwargs["source_kinds"] == kinds

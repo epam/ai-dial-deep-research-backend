@@ -223,6 +223,7 @@ class DeepResearchCompletion(ChatCompletion):
                     prep_state,
                     properties=properties,
                     data_sources=data_sources,
+                    dial=dial,
                     opik_tracer=opik_tracer,
                     bearer_token=request.bearer_token,
                     resumed=resumed,

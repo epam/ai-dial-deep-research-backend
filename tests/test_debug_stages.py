@@ -5,20 +5,25 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.types import ValuesStreamPart
 
+from dial_deep_research.app.data_sources import DataSources
 from dial_deep_research.app.playground.runner import PlaygroundRunner
 from dial_deep_research.app.preparation.runner import PrepAgentRunner
+from dial_deep_research.app.research.limits import ContextStop, TimeStop
 from dial_deep_research.app.research.nodes import (
     ReportBudgetExhausted,
     ReportReviewOutcome,
     ReportRevisionFailure,
     ResearchBudgetExhausted,
     ResearchReviewOutcome,
+    ResearchStopped,
 )
 from dial_deep_research.app.research.runner import ResearchRunner
 from dial_deep_research.settings import Settings, settings
 from dial_deep_research.utils.dial_stages import emit_debug_stage
+from tests.citation_fakes import no_lookups
 from tests.dial_spies import ChoiceSpy
 
 
@@ -101,6 +106,9 @@ def test_research_keeps_only_the_activity_stage_when_hidden() -> None:
     runner._emit_report_revision_failed_stage(
         ReportRevisionFailure(failed_draft_number=2, delivered_draft_number=1, error="TimeoutError")
     )
+    runner._emit_research_stopped_stage(
+        ResearchStopped(stop=TimeStop(elapsed_minutes=61.0, max_minutes=60), research_iteration=2)
+    )
 
     assert choice.stage_titles == ["Looking for forecasts"]
 
@@ -115,3 +123,62 @@ def test_a_tool_call_emits_no_stage_when_hidden(runner_type: type) -> None:
     runner._handle_tool_message(ToolMessage(content="hits", tool_call_id="c1"))
 
     assert choice.stages == []
+
+
+@pytest.mark.usefixtures("debug_stages_shown")
+def test_a_stop_is_shown_as_a_closed_research_stopped_stage() -> None:
+    choice = ChoiceSpy()
+    runner = ResearchRunner(choice)  # type: ignore[arg-type]
+
+    runner._emit_research_stopped_stage(
+        ResearchStopped(
+            stop=ContextStop(
+                next_call_tokens=760_000, token_limit=750_000, context_window=1_000_000
+            ),
+            research_iteration=4,
+        )
+    )
+
+    [stage] = choice.stages
+    assert stage.title.startswith("[RESEARCH STOPPED] context limit reached")
+    assert "760,000" in stage.body and "750,000" in stage.body and "1,000,000" in stage.body
+    assert stage.closed
+
+
+@pytest.mark.usefixtures("debug_stages_hidden")
+async def test_a_hidden_stop_stage_still_delivers_the_note() -> None:
+    choice = ChoiceSpy()
+    runner = ResearchRunner(choice)  # type: ignore[arg-type]
+    runner._emit_research_stopped_stage(
+        ResearchStopped(stop=TimeStop(elapsed_minutes=61.0, max_minutes=60), research_iteration=1)
+    )
+    runner._handle_part(
+        ValuesStreamPart(
+            type="values",
+            ns=(),
+            data={
+                "research_agent_messages": [HumanMessage(content="q")],
+                "reports": ["## Summary\n\nThe answer."],
+                "research_stopped_by": "time",
+            },
+            interrupts=(),
+        )
+    )
+
+    await runner._deliver_report(
+        file_sharing_tool=None,
+        configured_tool_name=None,
+        lookups=no_lookups(),
+        configured_dataset_tool_name=None,
+        pill_title_max_chars=None,
+        filter_line_max_chars=80,
+        references_heading="References",
+        references_empty_text="This report cites no source.",
+        references_tables=(),
+        glossary=None,
+        data_sources=DataSources(text="The topics map."),
+        research_stopped_note="Research stopped early.",
+    )
+
+    assert all("[RESEARCH STOPPED]" not in title for title in choice.stage_titles)
+    assert choice.content.startswith("Research stopped early.\n\n## Summary")

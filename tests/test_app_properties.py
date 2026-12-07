@@ -176,6 +176,70 @@ def test_non_positive_graph_steps_is_rejected() -> None:
         ApplicationProperties.model_validate({**VALID_PROPERTIES, "max_research_graph_steps": 0})
 
 
+def test_research_limits_default_without_configuration() -> None:
+    properties = ApplicationProperties.model_validate(VALID_PROPERTIES)
+    assert properties.max_research_minutes == 60
+    assert properties.max_research_context_fraction == 0.75
+    assert properties.research_stopped_note.startswith("The research stopped")
+
+
+def test_zero_research_minutes_is_rejected() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        ApplicationProperties.model_validate({**VALID_PROPERTIES, "max_research_minutes": 0})
+    assert any(err["loc"] == ("max_research_minutes",) for err in excinfo.value.errors())
+
+
+def test_one_research_minute_is_accepted() -> None:
+    properties = ApplicationProperties.model_validate(
+        {**VALID_PROPERTIES, "max_research_minutes": 1}
+    )
+    assert properties.max_research_minutes == 1
+
+
+@pytest.mark.parametrize("fraction", [0, 1, -0.1, 1.5])
+def test_a_context_fraction_outside_the_open_interval_is_rejected(fraction: float) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        ApplicationProperties.model_validate(
+            {**VALID_PROPERTIES, "max_research_context_fraction": fraction}
+        )
+    assert any(err["loc"] == ("max_research_context_fraction",) for err in excinfo.value.errors())
+
+
+def test_a_context_fraction_inside_the_open_interval_is_accepted() -> None:
+    properties = ApplicationProperties.model_validate(
+        {**VALID_PROPERTIES, "max_research_context_fraction": 0.5}
+    )
+    assert properties.max_research_context_fraction == 0.5
+
+
+def test_a_channel_writes_the_stopped_note_in_its_readers_language() -> None:
+    note = "La recherche s'est arrêtée avant la fin : ce rapport peut être incomplet."
+    properties = ApplicationProperties.model_validate(
+        {**VALID_PROPERTIES, "research_stopped_note": note}
+    )
+    assert properties.research_stopped_note == note
+
+
+def test_an_empty_stopped_note_is_rejected() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        ApplicationProperties.model_validate({**VALID_PROPERTIES, "research_stopped_note": ""})
+    assert any(err["loc"] == ("research_stopped_note",) for err in excinfo.value.errors())
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Research stopped early. See https://example.com/limits for details.",
+        "Research stopped early. See [the limits](https://example.com/limits).",
+        "Research stopped early. See <https://example.com/limits>.",
+    ],
+)
+def test_a_stopped_note_with_a_hyperlink_is_rejected(note: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        ApplicationProperties.model_validate({**VALID_PROPERTIES, "research_stopped_note": note})
+    assert any(err["loc"] == ("research_stopped_note",) for err in excinfo.value.errors())
+
+
 def test_report_defaults_resolve_without_configuration() -> None:
     properties = ApplicationProperties.model_validate(VALID_PROPERTIES)
     sections = properties.default_report_structure

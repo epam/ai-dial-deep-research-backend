@@ -32,6 +32,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from aidial_client import AsyncDial
 from aidial_sdk.chat_completion import Choice, Stage, Status
 from langchain_core.messages import (
     AIMessage,
@@ -58,11 +59,13 @@ from dial_deep_research.utils.dial_stages import (
     DialStageReportFormatter,
     DialStageReportReviewFormatter,
     DialStageResearchReviewFormatter,
+    DialStageResearchStoppedFormatter,
     DialStageToolCallFormatter,
     PendingToolCall,
     emit_debug_stage,
     log_tool_call_completed,
 )
+from dial_deep_research.utils.llm import LLMModelConfig
 
 from .citation_lookups import CitationLookups
 from .citations import (
@@ -88,12 +91,14 @@ from .document_metadata import (
 )
 from .file_sharing import FileSharingError, share_documents
 from .graph import build_research_graph
+from .limits import ResearchLimits, TimeStop, read_context_window
 from .nodes import (
     ReportBudgetExhausted,
     ReportReviewOutcome,
     ReportRevisionFailure,
     ResearchBudgetExhausted,
     ResearchReviewOutcome,
+    ResearchStopped,
     glossary_tool_messages,
     latest_draft,
 )
@@ -360,6 +365,7 @@ class ResearchRunner:
         prep_state: CrossTurnPrepState,
         properties: ApplicationProperties,
         data_sources: DataSources,
+        dial: AsyncDial,
         opik_tracer: OpikTracer | None = None,
         bearer_token: str | None = None,
         resumed: ResumableSnapshot | None = None,
@@ -369,13 +375,26 @@ class ResearchRunner:
         `data_sources` is the turn's data-sources fetch, made before preparation: its string
         reaches every node, and its catalogue is the one the citations resolve against.
 
+        `dial` is the turn's DIAL Core client, which the research model's context window is read
+        from while the MCP tools load. The research clock starts when the graph starts, so a
+        resumed run starts its own.
+
         With `resumed`, the run continues a failed one instead of starting from `prep_state`. Its
         images are already downloaded; before the graph starts, its data-query records are
         restored, and the graph enters at the snapshot's resume point with every channel filled
         from it. Its messages count as already seen, so a tool call the failed run made never
         gets a stage again.
         """
-        loaded = await load_mcp_tools(mcp_servers=properties.mcp_servers, bearer_token=bearer_token)
+        loaded, context_window = await asyncio.gather(
+            load_mcp_tools(mcp_servers=properties.mcp_servers, bearer_token=bearer_token),
+            # Every research call uses this deployment, so its window bounds each of them.
+            read_context_window(dial=dial, deployment=LLMModelConfig().deployment.deployment_id),
+        )
+        limits = ResearchLimits(
+            max_minutes=properties.max_research_minutes,
+            context_fraction=properties.max_research_context_fraction,
+            context_window=context_window,
+        )
         self._data_queries = loaded.data_queries
         if resumed is not None:
             # Restored before the graph runs, so the capture adds and replaces records by id
@@ -431,6 +450,8 @@ class ResearchRunner:
             emit_report_revision_failed=self._emit_report_revision_failed_stage,
             emit_report_budget_exhausted=self._emit_report_budget_exhausted_stage,
             emit_activity=self._set_activity,
+            limits=limits,
+            emit_research_stopped=self._emit_research_stopped_stage,
             entry=entry,
         )
         # LangGraph applies this to each graph run separately, so the same value bounds the
@@ -447,6 +468,7 @@ class ResearchRunner:
         state = (
             build_resumed_state(resumed) if resumed is not None else build_initial_state(prep_state)
         )
+        limits.start()
         try:
             await self._stream_graph(graph, state, config=config, entry=entry)
         except BaseException:
@@ -467,6 +489,7 @@ class ResearchRunner:
             references_tables=properties.references_tables,
             glossary=glossary,
             data_sources=data_sources,
+            research_stopped_note=properties.research_stopped_note,
         )
 
     async def _stream_graph(
@@ -520,6 +543,13 @@ class ResearchRunner:
             data_queries=self._data_query_records(),
         )
 
+    @property
+    def _research_stopped(self) -> bool:
+        """Whether the graph's last state records that research stopped at a limit."""
+        return (
+            self._root_state is not None and self._root_state.get("research_stopped_by") is not None
+        )
+
     def _data_query_records(self) -> dict[str, DataQueryRecord]:
         return dict(self._data_queries.records) if self._data_queries is not None else {}
 
@@ -537,6 +567,7 @@ class ResearchRunner:
         references_tables: Sequence[ServerReferencesTable],
         glossary: ServerGlossary | None,
         data_sources: DataSources,
+        research_stopped_note: str,
     ) -> None:
         """Post-process the settled report, append it to the choice, and emit its annotations.
 
@@ -550,6 +581,11 @@ class ResearchRunner:
         Once the draft is settled nothing here fails the turn, because a report costs a whole
         research run: every step absorbs its own failure, keeps what it already did and logs one
         WARNING. Only a cancellation propagates.
+
+        After research stopped at a limit, `research_stopped_note` goes before the text the
+        citation step produced, as a paragraph of its own. It is outside every draft, so neither
+        the citation step nor a review touches it, and the annotations claim marker tags, not text
+        offsets, so text before the report moves none of them.
         """
         if not self._report:
             self._close_activity(Status.COMPLETED)
@@ -587,6 +623,8 @@ class ResearchRunner:
         self._close_activity(Status.COMPLETED)
 
         text = delivery.text
+        if self._research_stopped:
+            text = f"{research_stopped_note}\n\n{text}"
         try:
             self._choice.append_content(f"\n\n{text}" if self._content_already_streamed else text)
         except Exception as error:
@@ -1204,6 +1242,29 @@ class ResearchRunner:
             research_iteration=outcome.research_iteration,
             max_research_iterations=outcome.max_research_iterations,
         )
+        emit_debug_stage(choice=self._choice, title=title, body=body)
+
+    def _emit_research_stopped_stage(self, outcome: ResearchStopped) -> None:
+        """Announce that research stopped at a limit, with the measured value beside the limit.
+
+        Emitted by the node that ends research on the stop, so it appears before the report's
+        stages. No model call is made for it, so it carries no elapsed time of its own.
+        """
+        stop = outcome.stop
+        title = DialStageResearchStoppedFormatter.format_title(limit=stop.limit)
+        if isinstance(stop, TimeStop):
+            body = DialStageResearchStoppedFormatter.format_time_body(
+                research_iteration=outcome.research_iteration,
+                elapsed_minutes=stop.elapsed_minutes,
+                max_minutes=stop.max_minutes,
+            )
+        else:
+            body = DialStageResearchStoppedFormatter.format_context_body(
+                research_iteration=outcome.research_iteration,
+                next_call_tokens=stop.next_call_tokens,
+                token_limit=stop.token_limit,
+                context_window=stop.context_window,
+            )
         emit_debug_stage(choice=self._choice, title=title, body=body)
 
     def _emit_report_review_result_stage(self, outcome: ReportReviewOutcome) -> None:

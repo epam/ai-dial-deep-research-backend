@@ -137,6 +137,65 @@ class DialStageResearchReviewFormatter:
         )
 
 
+class DialStageResearchStoppedFormatter:
+    """Renders research stopping at a limit as a DIAL stage: which limit, and its numbers.
+
+    The body gives the measured value beside the limit, so the stage reads without the channel's
+    configuration or the model's limits. No model call decided the stop, so the stage carries no
+    duration.
+    """
+
+    _PREFIX = "[RESEARCH STOPPED]"
+    _LIMIT_NAMES = {"time": "time limit", "context": "context limit"}
+    _OUTCOME = (
+        "**Report** written from the findings so far. Its first paragraph tells the reader that it"
+        " may not cover the whole request."
+    )
+
+    @classmethod
+    def format_title(cls, *, limit: str) -> str:
+        return (
+            f"{cls._PREFIX} {cls._LIMIT_NAMES[limit]} reached - proceeding to report"
+            f" {_WARNING_EMOJI}"
+        )
+
+    @classmethod
+    def format_time_body(
+        cls, *, research_iteration: int, elapsed_minutes: float, max_minutes: int
+    ) -> str:
+        return "\n".join(
+            [
+                f"**Iteration** {research_iteration}",
+                "",
+                f"**Time** research ran for {elapsed_minutes:.1f} minutes, and the limit is"
+                f" {max_minutes} minutes.",
+                "",
+                cls._OUTCOME,
+            ]
+        )
+
+    @classmethod
+    def format_context_body(
+        cls,
+        *,
+        research_iteration: int,
+        next_call_tokens: int,
+        token_limit: int,
+        context_window: int,
+    ) -> str:
+        return "\n".join(
+            [
+                f"**Iteration** {research_iteration}",
+                "",
+                f"**Context** research's next model call would send about {next_call_tokens:,}"
+                f" tokens, and the limit is {token_limit:,} tokens of the model's context window"
+                f" of {context_window:,} tokens.",
+                "",
+                cls._OUTCOME,
+            ]
+        )
+
+
 class DialStageReportFormatter:
     """Renders what becomes of a report draft when the report step cannot write the next one.
 

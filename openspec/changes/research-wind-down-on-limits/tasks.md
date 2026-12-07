@@ -5,20 +5,20 @@
 Probe output is scratch work: write scripts and their output under `$TMPDIR`, and write only
 approximate, generic results into the repository.
 
-- [ ] 1.1 Check that the provider's `usage_metadata.input_tokens` for a research-model call includes
+- [x] 1.1 Check that the provider's `usage_metadata.input_tokens` for a research-model call includes
   the system prompt, the tool schemas and the cached tokens. On the local stack, send the same
   messages with and without a large tool schema and compare the two counts. Then send one request
   twice and compare the second call's `input_tokens` with its `input_token_details.cache_read`.
   Record the result in one sentence in design.md, decision 3. Done when the sentence states what was
   observed.
-- [ ] 1.2 Measure the token cost of one image block for the research model: send one request with an
+- [x] 1.2 Measure the token cost of one image block for the research model: send one request with an
   image result and one without it, and compare `input_tokens`. Choose the fixed per-image cost for
   the estimate from the result, rounded up. Done when design.md, decision 3, gives the approximate
   value and says that a probe measured it.
 
 ## 2. Configuration
 
-- [ ] 2.1 Add `max_research_minutes` (int, `ge=1`, default 60), `max_research_context_fraction`
+- [x] 2.1 Add `max_research_minutes` (int, `ge=1`, default 60), `max_research_context_fraction`
   (float, `gt=0`, `lt=1`, default 0.75) and `research_stopped_note` (str, `min_length=1`, an English
   default saying that the research stopped at a limit and that the report may not cover the whole
   request) to `ApplicationProperties`. Reject a `research_stopped_note` that carries a hyperlink,
@@ -30,30 +30,30 @@ approximate, generic results into the repository.
 
 ## 3. Limits and the context window
 
-- [ ] 3.1 Add `app/research/limits.py` with `ResearchLimits`: the deadline, the context window, the
+- [x] 3.1 Add `app/research/limits.py` with `ResearchLimits`: the deadline, the context window, the
   token limit, and the first stop with its measured value and limit. Add the estimate of
   research-agent's next call (design.md, decision 3) and one check for both limits that later stops
   cannot overwrite. Add unit tests for these cases: the latest call's count plus the later messages,
   a transcript with no count, a count of 0 input tokens read as no count, the per-image cost, the
   time check with an injected clock, no context check without a window, and the first stop winning.
-- [ ] 3.2 Add the read of the model's limits from DIAL Core: `AsyncDial.model.get(<deployment id>)`,
+- [x] 3.2 Add the read of the model's limits from DIAL Core: `AsyncDial.model.get(<deployment id>)`,
   then `max_prompt_tokens`, else `max_total_tokens`, else no window. A missing limit and a failed
   request each log one WARNING that names the failure kind. Add tests with a fake client for the
   prompt limit, the total limit only, no limit, and a raised exception. Each test asserts the window,
   exactly one WARNING where one is due, and no ERROR.
-- [ ] 3.3 Pass the turn's `AsyncDial` from `completion.py` to `ResearchRunner.run`. Read the window at
+- [x] 3.3 Pass the turn's `AsyncDial` from `completion.py` to `ResearchRunner.run`. Read the window at
   the same time as `load_mcp_tools`, and set the deadline when the graph starts. A resumed run sets
   its own deadline. Done when a runner test shows that a failed read still runs the graph with the
   time check only.
 
 ## 4. The graph
 
-- [ ] 4.1 Add the `research_stopped_by` channel (`"time"`, `"context"` or `None`) to `ResearchState`,
+- [x] 4.1 Add the `research_stopped_by` channel (`"time"`, `"context"` or `None`) to `ResearchState`,
   `build_initial_state` and `build_resumed_state`. Add the field to `ResearchSnapshot` with the
   default `None`, and keep `SNAPSHOT_VERSION` at 1. Add tests to `tests/test_research_record.py` and
   `tests/test_research_resume.py`: a stop round-trips through a snapshot, and a record without the
   field reads as not stopped and is not discarded.
-- [ ] 4.2 Add `ResearchLimitsMiddleware` to research-agent in place of `ImageBudgetMiddleware`; the
+- [x] 4.2 Add `ResearchLimitsMiddleware` to research-agent in place of `ImageBudgetMiddleware`; the
   other agents keep `ImageBudgetMiddleware`. Its one `before_model` hook, declared with
   `@hook_config(can_jump_to=["end"])`, applies the image budget with the same code and then checks
   the limits over the substituted messages. On a stop, it records the stop in `ResearchLimits` and
@@ -67,14 +67,14 @@ approximate, generic results into the repository.
   - under the same `recursion_limit`, an iteration below both limits makes as many model calls as
     with `ImageBudgetMiddleware` alone;
   - the image budget still substitutes on research-agent, and the existing image-budget tests pass.
-- [ ] 4.3 The research-review node checks the limits first, before it opens its activity stage. On a
+- [x] 4.3 The research-review node checks the limits first, before it opens its activity stage. On a
   stop, it writes the channel, calls the stop emitter, logs (7b), makes no model call and opens no
   activity stage. Both research routers read the channel first. A stop on the last permitted
   iteration emits neither the exhausted-budget stage nor the (7a) record. Add tests to
   `tests/test_research_routing.py` and `tests/test_research_review_stage.py` for a stop inside an
   iteration, a stop at research-review, a stop on the last iteration, a stop with a cap of one, and
   a run with no stop.
-- [ ] 4.4 Update `docs/architecture.md`: the routing sentence, the mermaid diagram (the middleware's
+- [x] 4.4 Update `docs/architecture.md`: the routing sentence, the mermaid diagram (the middleware's
   exit from research-agent and the stop edges to the report), and the state table row for
   `research_stopped_by`. Also update the paragraph on how a research-agent iteration ends, with its
   spec quote, and the Research-review, Iteration cap, Report node, Debug stages, Activity stage and
@@ -86,7 +86,7 @@ approximate, generic results into the repository.
 
 ## 5. The report after a stop
 
-- [ ] 5.1 Add the stop variant of the writer's system prompt in `prompts.py`. It replaces "The
+- [x] 5.1 Add the stop variant of the writer's system prompt in `prompts.py`. It replaces "The
   research is complete." with a sentence that research stopped before it finished, and carries the
   writer's stop instruction as research-wind-down specifies it. `make_report_node` renders both
   variants when the graph is built and selects one by `research_stopped_by`. Write the new text as
@@ -98,7 +98,7 @@ approximate, generic results into the repository.
   - the instruction names each generic rule whose writer part tells the writer to say that no
     source gives an item;
   - no limit name, elapsed time or token count appears in the text.
-- [ ] 5.2 Add the stop variants of the blind review's system prompt and the grounded review's
+- [x] 5.2 Add the stop variants of the blind review's system prompt and the grounded review's
   instructions in `prompts.py`. Each replaces "evidence coverage was judged elsewhere" and carries
   that review's own stop instruction: the blind review's among its checks, the grounded review's
   among its rules, before what is not its job. `render_blind_review_system_prompt` receives the
@@ -111,20 +111,20 @@ approximate, generic results into the repository.
     instruction does not mention the Removal rule;
   - each instruction says that a statement about one retrieved source is not a "no source gives"
     statement.
-- [ ] 5.3 Put `research_stopped_note` before the delivered text after the citation step, separated by
+- [x] 5.3 Put `research_stopped_note` before the delivered text after the citation step, separated by
   a blank line, in the runner's delivery. Add tests to `tests/test_report_delivery.py`: a stopped
   run's content starts with the note; the separator rule when preparation streamed text; no note on
   a complete run; every annotation still claims its marker tag; the citation step does not process
   the note.
-- [ ] 5.4 Add the `[RESEARCH STOPPED]` stage formatter to `utils/dial_stages.py` and emit it through
+- [x] 5.4 Add the `[RESEARCH STOPPED]` stage formatter to `utils/dial_stages.py` and emit it through
   `emit_debug_stage`. Add tests to `tests/test_dial_stages.py` and `tests/test_debug_stages.py`: the
   title names the limit; the body gives the measured value, the limit and, for a context stop, the
   window; the stage is absent when `SHOW_DEBUG_STAGES` is false, and the note is still delivered.
 
 ## 6. Integration
 
-- [ ] 6.1 Run `make format`, `make lint` and `make test`. Done when all three pass.
-- [ ] 6.2 On the local stack, run one research turn with `max_research_minutes` 1 and one with a
+- [x] 6.1 Run `make format`, `make lint` and `make test`. Done when all three pass.
+- [x] 6.2 On the local stack, run one research turn with `max_research_minutes` 1 and one with a
   small `max_research_context_fraction` in a local channel, through `scripts/send_conversation.py`,
   with the conversation files under `$TMPDIR`. Done when each turn delivers a report that starts
   with the note, the `[RESEARCH STOPPED]` stage shows the right limit, the logs carry the (7b)

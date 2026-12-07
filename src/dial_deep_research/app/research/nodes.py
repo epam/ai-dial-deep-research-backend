@@ -41,7 +41,6 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel
 
-from dial_deep_research.app.middleware import ImageBudgetMiddleware
 from dial_deep_research.app.tool_failures import RetryVerdict, ToolFailureMiddleware
 from dial_deep_research.app_properties import (
     GlossaryTools,
@@ -67,7 +66,8 @@ from dial_deep_research.utils.llm import (
 )
 
 from .citation_lookups import CitationLookups
-from .middleware import ForceToolChoiceMiddleware
+from .limits import ResearchLimits, ResearchStop, TimeStop, estimate_next_call_tokens
+from .middleware import ForceToolChoiceMiddleware, ResearchLimitsMiddleware
 from .prompts import (
     GROUNDED_REVIEW_SYSTEM_MESSAGE,
     REPORT_REQUEST,
@@ -111,8 +111,8 @@ REPORT_ACTIVITY = "Writing the report"
 REPORT_REVIEW_ACTIVITY = "Reviewing the report"
 
 
-def build_research_agent(
-    tools: list[BaseTool],
+def render_research_agent_system_prompt(
+    *,
     today_date: str,
     client_name: str,
     data_sources: str,
@@ -120,8 +120,8 @@ def build_research_agent(
     source_kinds: Collection[SourceKind],
     client_rules: Sequence[QualityRule],
     glossary: GlossaryTools | None,
-) -> Any:
-    """Build research-agent: a `create_agent` over the tools, forced to call a tool every step.
+) -> str:
+    """Research-agent's system prompt.
 
     `data_sources` is the turn's data-sources string, and `data_sources_instructions` what the
     agent is told about the app's own dataset and glossary calls (empty when nothing applies).
@@ -130,38 +130,101 @@ def build_research_agent(
     told them, so their parts about a missing kind do not apply. `glossary` is the channel's
     glossary configuration, which adds the generic rules that need a glossary.
     """
+    return RESEARCH_AGENT_SYSTEM_PROMPT.format(
+        today_date=today_date,
+        client_name=client_name,
+        data_sources=data_sources,
+        data_sources_instructions=data_sources_instructions,
+        generic_rules=render_generic_rules(
+            RuleStep.RESEARCH_AGENT, source_kinds=source_kinds, glossary=glossary is not None
+        ),
+        client_rules=render_client_rules(client_rules, step=RuleStep.RESEARCH_AGENT),
+        # The two rules the status tool quotes back when it catches one being broken, so the
+        # correction repeats the instruction word for word. The prompt writes its other status
+        # rules itself.
+        rule_once_per_turn=RULE_ONCE_PER_TURN,
+        rule_never_alone=RULE_NEVER_ALONE,
+        verdict_retry_now=RetryVerdict.RETRY_NOW,
+        verdict_retry_later=RetryVerdict.RETRY_LATER,
+        verdict_will_not_help=RetryVerdict.WILL_NOT_HELP,
+    )
+
+
+def build_research_agent(
+    *,
+    tools: list[BaseTool],
+    system_prompt: str,
+    limits: ResearchLimits,
+    prefix_tokens: int,
+) -> Any:
+    """Build research-agent: a `create_agent` over the tools, forced to call a tool every step.
+
+    Its limits middleware checks `limits` before every model call. `prefix_tokens` is the
+    approximate size of `system_prompt` and the tool schemas.
+    """
     return create_agent(
         model=get_chat_model(LLMModelConfig()),
         tools=tools,
-        system_prompt=RESEARCH_AGENT_SYSTEM_PROMPT.format(
-            today_date=today_date,
-            client_name=client_name,
-            data_sources=data_sources,
-            data_sources_instructions=data_sources_instructions,
-            generic_rules=render_generic_rules(
-                RuleStep.RESEARCH_AGENT, source_kinds=source_kinds, glossary=glossary is not None
-            ),
-            client_rules=render_client_rules(client_rules, step=RuleStep.RESEARCH_AGENT),
-            # The two rules the status tool quotes back when it catches one being broken, so the
-            # correction repeats the instruction word for word. The prompt writes its other status
-            # rules itself.
-            rule_once_per_turn=RULE_ONCE_PER_TURN,
-            rule_never_alone=RULE_NEVER_ALONE,
-            verdict_retry_now=RetryVerdict.RETRY_NOW,
-            verdict_retry_later=RetryVerdict.RETRY_LATER,
-            verdict_will_not_help=RetryVerdict.WILL_NOT_HELP,
-        ),
+        system_prompt=system_prompt,
         middleware=[
             *agent_logging_middleware("research-agent"),
             stream_drop_retry_middleware(),
             ForceToolChoiceMiddleware(),
-            ImageBudgetMiddleware(limit=settings.max_context_images),
+            ResearchLimitsMiddleware(
+                image_limit=settings.max_context_images, limits=limits, prefix_tokens=prefix_tokens
+            ),
             ToolFailureMiddleware(),
         ],
     )
 
 
-def make_research_agent_node(agent: Any) -> ResearchAgentNode:
+class ResearchStopped(BaseModel):
+    """Research stopping at a limit, handed to the runner to render as a stage.
+
+    `research_iteration` is the iteration the stop ended, or the one that research-review would
+    have reviewed.
+    """
+
+    stop: ResearchStop
+    research_iteration: int
+
+
+ResearchStoppedEmitter = Callable[[ResearchStopped], None]
+
+
+def _log_research_stopped(stop: ResearchStop, *, research_iteration: int) -> None:
+    """The (7b) record of the logging-policy INFO skeleton: the limit, the iteration, and the
+    measured value beside the limit, so the record reads without the channel's configuration."""
+    if isinstance(stop, TimeStop):
+        logger.info(
+            "Research stopped at a limit: limit=time research_iteration=%d elapsed_minutes=%.1f"
+            " max_minutes=%d",
+            research_iteration,
+            stop.elapsed_minutes,
+            stop.max_minutes,
+        )
+    else:
+        logger.info(
+            "Research stopped at a limit: limit=context research_iteration=%d"
+            " next_call_tokens=%d token_limit=%d context_window=%d",
+            research_iteration,
+            stop.next_call_tokens,
+            stop.token_limit,
+            stop.context_window,
+        )
+
+
+def _end_research_on_stop(
+    stop: ResearchStop, *, research_iteration: int, emit: ResearchStoppedEmitter
+) -> None:
+    """Report the stop as the node that ends research on it: the stage, then the (7b) record."""
+    emit(ResearchStopped(stop=stop, research_iteration=research_iteration))
+    _log_research_stopped(stop, research_iteration=research_iteration)
+
+
+def make_research_agent_node(
+    agent: Any, *, limits: ResearchLimits, emit_research_stopped: ResearchStoppedEmitter
+) -> ResearchAgentNode:
     """The research-agent node: one iteration of `agent` over `research_agent_messages`.
 
     `create_agent` fixes the agent's conversation key as `messages`, and a compiled graph added
@@ -175,14 +238,25 @@ def make_research_agent_node(agent: Any) -> ResearchAgentNode:
     on the graph it returns, and that preset wins over an inherited limit. Only a config passed
     to `ainvoke` wins over it, so without one an agent that never finishes would not be stopped
     by the channel's step budget.
+
+    The agent's limits middleware ends the agent before a model call when research reaches a
+    limit, and records the stop in `limits`. The agent cannot report the iteration, so this node
+    writes the stop into the state and reports it once the agent returns.
     """
 
     async def research_agent(state: ResearchState, config: RunnableConfig) -> dict[str, Any]:
         result = await agent.ainvoke({"messages": state["research_agent_messages"]}, config=config)
-        return {
+        research_iteration = state["research_iteration"] + 1
+        update: dict[str, Any] = {
             "research_agent_messages": result["messages"],
-            "research_iteration": state["research_iteration"] + 1,
+            "research_iteration": research_iteration,
         }
+        if limits.stop is not None and state.get("research_stopped_by") is None:
+            update["research_stopped_by"] = limits.stop.limit
+            _end_research_on_stop(
+                limits.stop, research_iteration=research_iteration, emit=emit_research_stopped
+            )
+        return update
 
     return research_agent
 
@@ -346,12 +420,20 @@ def make_research_review_node(
     source_kinds: Collection[SourceKind],
     client_rules: Sequence[QualityRule],
     glossary: GlossaryTools | None,
+    limits: ResearchLimits,
+    prefix_tokens: int,
+    emit_research_stopped: ResearchStoppedEmitter,
 ) -> ResearchReviewNode:
     """Build the research-review node: judge coverage, emit its result stage, plan what remains.
 
     `max_research_iterations` is not a bound this node enforces — the router does that before the
     node is reached. It is here for the stage, which states the cap beside the iteration number.
     `glossary` is the channel's glossary configuration, which adds the generic rules that need one.
+
+    The node checks `limits` first, over research-agent's transcript; `prefix_tokens` is the
+    approximate size of research-agent's system prompt and tool schemas. On a stop it writes the
+    stop into the state and reports it, and makes no call. It opens no activity stage then,
+    because a step with nothing to do opens none, and the report's stage replaces the open one.
     """
     system_prompt = RESEARCH_REVIEW_SYSTEM_PROMPT.format(
         today_date=today_date,
@@ -363,6 +445,18 @@ def make_research_review_node(
     )
 
     async def research_review(state: ResearchState) -> dict[str, Any]:
+        transcript = state["research_agent_messages"]
+        stop = limits.check(
+            next_call_tokens=lambda: estimate_next_call_tokens(
+                transcript, prefix_tokens=prefix_tokens
+            )
+        )
+        if stop is not None:
+            # The iteration this review would have judged is the one research ended on.
+            _end_research_on_stop(
+                stop, research_iteration=state["research_iteration"], emit=emit_research_stopped
+            )
+            return {"research_stopped_by": stop.limit}
         emit_activity(RESEARCH_REVIEW_ACTIVITY)
         start = time.monotonic()
         # include_raw keeps the raw AIMessage alongside the parsed verdict so we can log the
@@ -541,26 +635,36 @@ def make_report_node(
 
     `glossary` is the channel's glossary configuration, which gives the writer the glossary
     citation form and the terminology rule on every turn, whether or not the fetch succeeded.
+
+    Both variants of the system prompt are rendered here, and each call selects one by the stop
+    in the state. The stop is known before the first draft and does not change, so every draft
+    of a run gets the same prompt and the revision's prompt still begins with the first draft's.
     """
-    system_prompt = render_report_system_prompt(
-        today_date=today_date,
-        rules=render_writer_instructions(
-            build_report_rules(
-                sections=sections,
-                max_words=max_words,
-                references_name=references_name,
-                lookups=lookups,
-            )
-        ),
-        protected_sections=render_protected_section_names(sections),
-        data_sources=data_sources,
-        glossary=glossary is not None,
-        client_rules=client_rules,
-        source_kinds=source_kinds,
+    rules = render_writer_instructions(
+        build_report_rules(
+            sections=sections,
+            max_words=max_words,
+            references_name=references_name,
+            lookups=lookups,
+        )
     )
+    system_prompts = {
+        research_stopped: render_report_system_prompt(
+            today_date=today_date,
+            rules=rules,
+            protected_sections=render_protected_section_names(sections),
+            data_sources=data_sources,
+            glossary=glossary is not None,
+            client_rules=client_rules,
+            source_kinds=source_kinds,
+            research_stopped=research_stopped,
+        )
+        for research_stopped in (False, True)
+    }
 
     async def report(state: ResearchState) -> dict[str, Any]:
         emit_activity(REPORT_ACTIVITY)
+        system_prompt = system_prompts[state.get("research_stopped_by") is not None]
         llm = with_stream_drop_retry(
             get_chat_model(LLMModelConfig(reasoning_effort=ReasoningEffortEnum.MEDIUM))
         )
@@ -783,21 +887,30 @@ def make_report_review_node(
     tool results, and the terminology check whenever the app's fetch listed a term
     (`glossary_fetch_listed_terms`) or there is such a result: otherwise it has no glossary to
     judge against.
+
+    After research stopped at a limit, both reviews get the stop variants of their instructions.
+    Both variants of the grounded instructions are rendered here; the blind system prompt is
+    rendered on every call, with the stop.
     """
     rules = build_report_rules(
         sections=sections, max_words=max_words, references_name=references_name, lookups=lookups
     )
-    grounded_review_instructions = render_grounded_review_prompt(
-        today_date=today_date,
-        data_sources=data_sources,
-        source_kinds=source_kinds,
-        glossary=glossary is not None,
-        client_rules=client_rules,
-    )
+    grounded_review_instructions = {
+        research_stopped: render_grounded_review_prompt(
+            today_date=today_date,
+            data_sources=data_sources,
+            source_kinds=source_kinds,
+            glossary=glossary is not None,
+            client_rules=client_rules,
+            research_stopped=research_stopped,
+        )
+        for research_stopped in (False, True)
+    }
 
     async def report_review(state: ResearchState) -> dict[str, Any]:
         emit_activity(REPORT_REVIEW_ACTIVITY)
         start = time.monotonic()
+        research_stopped = state.get("research_stopped_by") is not None
         draft = latest_draft(state) or ""
         word_count = count_report_words(draft)
         draft_number = len(state["reports"])
@@ -812,6 +925,7 @@ def make_report_review_node(
             glossary_tool_results=tool_results,
             client_rules=client_rules,
             source_kinds=source_kinds,
+            research_stopped=research_stopped,
         )
         review_request = REPORT_REVIEW_REQUEST.format(
             report_structure=render_report_structure(sections),
@@ -826,7 +940,7 @@ def make_report_review_node(
         ]
         grounded_messages = grounded_review_messages(
             transcript=_strip_status_calls(state["research_agent_messages"]),
-            instructions=grounded_review_instructions,
+            instructions=grounded_review_instructions[research_stopped],
             request=review_request,
         )
 
@@ -1014,9 +1128,14 @@ def route_after_research_agent(
     A cap of one exhausts nothing: with a single permitted iteration a review could never be acted
     on, so review is off by configuration and the user is told nothing. The log record still fires,
     the hand-off having happened either way.
+
+    A stop at a research limit comes first: the node that recorded it has already reported it, so
+    a stop on the last permitted iteration is announced as a stop, not as an exhausted budget.
     """
 
     def route(state: ResearchState) -> str:
+        if state.get("research_stopped_by") is not None:
+            return "report"
         research_iteration = state["research_iteration"]
         if not research_budget_exhausted(
             research_iteration=research_iteration, max_research_iterations=max_research_iterations
@@ -1043,11 +1162,14 @@ def route_after_research_agent(
 def route_after_research_review() -> Callable[[ResearchState], str]:
     """Decide the edge out of the research-review node.
 
-    Continue researching when research-review recorded a plan for a not-yet-run iteration (more
-    iteration plans than finished iterations); otherwise report.
+    Report when research-review found research stopped at a limit. Otherwise continue researching
+    when research-review recorded a plan for a not-yet-run iteration (more iteration plans than
+    finished iterations), and report when it did not.
     """
 
     def route(state: ResearchState) -> str:
+        if state.get("research_stopped_by") is not None:
+            return "report"
         if _should_continue_research(
             plans_count=len(iteration_plans(state)),
             research_iteration=state["research_iteration"],

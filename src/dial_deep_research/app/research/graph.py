@@ -6,7 +6,8 @@
 `interrupt()` — research runs autonomously within one turn. Every loop/termination decision is
 pure Python over the graph state: the research loop's are `route_after_research_agent` and
 `route_after_research_review`, the report loop's are `route_after_report` and
-`route_after_report_review`.
+`route_after_report_review`. Both research routers go to the report first when research stopped
+at a limit.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from dial_deep_research.app_properties import GlossaryTools, QualityRule, ReportSection, SourceKind
 
 from .citation_lookups import CitationLookups
+from .limits import ResearchLimits, request_prefix_tokens
 from .nodes import (
     ActivityEmitter,
     ReportBudgetExhaustedEmitter,
@@ -27,11 +29,13 @@ from .nodes import (
     ReportRevisionFailureEmitter,
     ResearchBudgetExhaustedEmitter,
     ResearchReviewResultStageEmitter,
+    ResearchStoppedEmitter,
     build_research_agent,
     make_report_node,
     make_report_review_node,
     make_research_agent_node,
     make_research_review_node,
+    render_research_agent_system_prompt,
     route_after_report,
     route_after_report_review,
     route_after_research_agent,
@@ -78,6 +82,8 @@ def build_research_graph(
     emit_report_revision_failed: ReportRevisionFailureEmitter,
     emit_report_budget_exhausted: ReportBudgetExhaustedEmitter,
     emit_activity: ActivityEmitter,
+    limits: ResearchLimits,
+    emit_research_stopped: ResearchStoppedEmitter,
     entry: ResumePoint = ResumePoint.RESEARCH,
 ) -> Any:
     """Compile the research graph over the loaded tools and this turn's configuration.
@@ -103,9 +109,13 @@ def build_research_graph(
     `source_kinds` is the kinds of source the channel's servers give it, which every node's generic
     rules are told. `entry` is where the run enters: research-agent on a fresh run, the snapshot's
     resume point on a resumed one.
+
+    `limits` is the run's research limits, which research-agent's middleware and research-review
+    check, and `emit_research_stopped` reports a stop from the node that ends research on it.
+    Both checks estimate research-agent's next call, so both get the size of its system prompt
+    and tool schemas.
     """
-    research_agent = build_research_agent(
-        tools=tools,
+    system_prompt = render_research_agent_system_prompt(
         today_date=today_date,
         client_name=client_name,
         data_sources=data_sources,
@@ -114,13 +124,19 @@ def build_research_graph(
         source_kinds=source_kinds,
         glossary=glossary,
     )
+    prefix_tokens = request_prefix_tokens(system_prompt=system_prompt, tools=tools)
+    research_agent = build_research_agent(
+        tools=tools, system_prompt=system_prompt, limits=limits, prefix_tokens=prefix_tokens
+    )
 
     builder = StateGraph(ResearchState)
     # mypy can't infer the node's TypedDict state param from an async callable; the
     # plain-function node form is the documented one and works at runtime.
     builder.add_node(
         node="research-agent",
-        action=make_research_agent_node(research_agent),  # type: ignore[call-overload]
+        action=make_research_agent_node(  # type: ignore[call-overload]
+            research_agent, limits=limits, emit_research_stopped=emit_research_stopped
+        ),
     )
     builder.add_node(
         node="research-review",
@@ -133,6 +149,9 @@ def build_research_graph(
             client_rules=client_rules,
             source_kinds=source_kinds,
             glossary=glossary,
+            limits=limits,
+            prefix_tokens=prefix_tokens,
+            emit_research_stopped=emit_research_stopped,
         ),
     )
     builder.add_node(

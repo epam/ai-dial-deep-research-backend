@@ -749,6 +749,11 @@ DEFAULT_DATA_QUERY_CARD_FILTER_MAX_LINE_CHARS = 80
 # content in that case, so it is written as prose a reader reads rather than as instructions.
 _REFERENCES_EMPTY_TEXT = "This report cites no source: the research found no citable evidence."
 
+_RESEARCH_STOPPED_NOTE = (
+    "The research stopped at its time or size limit before it finished, so this report may not"
+    " cover the whole request."
+)
+
 DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
     ReportSection(
         name="Overview",
@@ -956,6 +961,39 @@ class ApplicationProperties(BaseModel):
         " way to tune research depth: hitting the limit raises GraphRecursionError and the turn"
         " fails with an error. Raise it if long research legitimately runs out of super-steps.",
     )
+    max_research_minutes: int = Field(
+        default=60,
+        ge=1,
+        description="How long research may run in one turn, in minutes. The clock starts when"
+        " research starts in the turn, and a run that resumes a failed one starts its own clock."
+        " When the time is up, research stops before its next step, and the report is written from"
+        " the findings so far, with research_stopped_note at its top. The report and its reviews"
+        " are not limited by this. Lower it if your users must get an answer sooner. Raise it if"
+        " broad questions often stop before research has finished.",
+    )
+    max_research_context_fraction: float = Field(
+        default=0.75,
+        gt=0,
+        lt=1,
+        description="The share of the research model's context window that research may fill."
+        " Before each research step, the application estimates the size of research's next model"
+        " call. When the estimate reaches this share of the window, research stops, and the report"
+        " is written from the findings so far, with research_stopped_note at its top. The rest of"
+        " the window is left for the report calls, which add their own instructions and the draft"
+        " to the findings. The window is the model's limit as DIAL Core reports it; when DIAL Core"
+        " reports none, only max_research_minutes applies. Lower it if report calls fail because"
+        " the request exceeds the model's context length, which is more likely on a model with a"
+        " small window or on a channel with long client rules.",
+    )
+    research_stopped_note: str = Field(
+        default=_RESEARCH_STOPPED_NOTE,
+        min_length=1,
+        description="The paragraph the application puts at the top of the report when research"
+        " stopped at max_research_minutes or max_research_context_fraction. It tells the reader"
+        " that the report may not cover the whole request. A reader sees it, so write it in the"
+        " language this channel's readers read. It may carry no hyperlink, because the report it"
+        " opens carries none.",
+    )
     default_report_structure: list[ReportSection] = Field(
         default=DEFAULT_REPORT_STRUCTURE,
         min_length=1,
@@ -1030,6 +1068,19 @@ class ApplicationProperties(BaseModel):
         " server_name must be unique across the list.",
     )
     prompts: Prompts
+
+    @field_validator("research_stopped_note")
+    @classmethod
+    def _validate_note_has_no_hyperlink(cls, note: str) -> str:
+        """The note carries no hyperlink, because the delivered report carries none and the note
+        does not pass through the citation step that removes them. Detected as that step detects
+        them."""
+        # Imported here because the citations module imports this one.
+        from dial_deep_research.app.research.citations import find_hyperlinks
+
+        if find_hyperlinks(note):
+            raise ValueError("research_stopped_note must not carry a hyperlink")
+        return note
 
     @model_validator(mode="after")
     def _validate_unique_server_names(self) -> ApplicationProperties:

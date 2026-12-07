@@ -566,6 +566,7 @@ async def _review(
         "reports": [draft],
         "report_reviews": [],
         "report_revision_failed": False,
+        "research_stopped_by": None,
     }
     await node(state)  # type: ignore[arg-type]
     (outcome,) = outcomes
