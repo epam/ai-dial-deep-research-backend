@@ -54,9 +54,9 @@ These are violations:
 - a table title that cites two or more pages;
 - a table cell with a citation.
 
-A table that combines two or more places has its citations in the headers of its columns or rows.
-For such a table, a title without a citation is not a violation, and neither is a cell whose column
-and row hold values of different sources and that cites them.""",
+A table that combines values of two or more pages or datasets has its citations in the headers of
+its columns or rows. For such a table, a title without a citation is not a violation, and neither is
+a cell whose column and row hold values of different pages or datasets and that cites them.""",
     ),
     QualityRule(
         name="Each statement said once",
