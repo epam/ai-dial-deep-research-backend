@@ -215,7 +215,8 @@ async def test_first_draft_system_prompt_carries_the_configured_structure_and_ce
         assert section.description in system
     # The configured structure replaces the default, and the protected name is also stated
     # separately, in the precedence rule — hence at least twice in the prompt.
-    assert "Key Findings" not in system
+    for default in DEFAULT_REPORT_STRUCTURE:
+        assert default.description not in system
     assert "1500 words" in system
     assert system.count(render_protected_section_names(_CUSTOM_SECTIONS)) >= 2
 

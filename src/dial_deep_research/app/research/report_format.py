@@ -1,11 +1,11 @@
-"""The report-format rule on tables and the order of values: what the writer does, and what the
-blind review checks.
+"""The report-format rules: tables and the order of values, and how the report avoids saying the
+same thing twice. Each rule says what the writer does and what the blind review checks.
 
-The rule applies to every section of the report. It is the one place that says when values go in a
-table, what a table holds and how it is cited, so the other rules point here for tables. The blind
-review judges what the draft itself shows, and sees each value's citation, so it can count the
-values of one page or one data query. The grounded review judges the draft against the writer part,
-because the place that each value comes from shows only in the findings.
+"Tables of one source" applies to every section of the report. It is the one place that says when
+values go in a table, what a table holds and how it is cited, so the other rules point here for
+tables. The blind review judges what the draft itself shows, and sees each value's citation, so it
+can count the values of one page or one data query. The grounded review judges the draft against
+the writer parts, because the place that each value comes from shows only in the findings.
 """
 
 from __future__ import annotations
@@ -27,29 +27,44 @@ REPORT_FORMAT_RULES: tuple[QualityRule, ...] = (
   Findings holds only values for what the query asks for. When the values of one place belong to
   two sections, give each section its own table or sentence.
 - Values that a source quotes from another organisation belong to another place.
-- The title of a table names its source by the dataset name or the publication title. The title
-  gives the stated date of the source. The title cites the page, or each data query, that gives the
-  values of the table. The cells carry no citation.
-- Do not repeat a value of a table outside the table in the same section. Exception: the opening
-  sentences that give the answer to the query. A sentence next to the table can say what the table
-  gives, such as the indicator and the period, without its values.
+- Give each table a short title that says what the table shows. Example: the indicator, the
+  geography and the period. End the title with the citation of the page, or of each data query,
+  that gives the values of the table. Put the title in the line right above the table.
+- Keep the title to what the table shows. When the reader needs more, such as how the table bears
+  on the answer, write it in a sentence before the title.
+- Do not name the publication or the dataset in the title. Give the stated date in the title only
+  when the answer needs it, for example when the query asks how a value was revised.
+- The cells carry no citation.
 - A table has no row, column or cell for a value that another rule omits.
 - Give the values for one requested fact in the order of their stated dates, the latest first. Give
   the near matches from the nearest. This order applies to sentences and to tables.
 - Exception: a table that combines two or more places. Only the query or the approved plan can ask
-  for such a table. Then a sentence right before or right after the table says which source gives
-  which values, and cites each source. The cells carry no citation.""",
+  for such a table. Cite each source in the header of the column or the row that holds its values.
+  Cite a cell only when its column and its row hold values of different sources. The title of such
+  a table carries no citation.""",
         report_review_blind="""\
 These are violations:
 - three or more indicator values in one section, outside a table, that cite the same page or the
   same data query;
 - a value in a Key Findings table for something that the query does not ask for;
 - a table with one or two indicator values;
-- a table title that does not name its source, or that gives no stated date;
+- a table title that does not say what the table shows;
+- a table title that names the publication or the dataset;
 - a table title that does not cite the page or the data queries of the table's values;
 - a table title that cites two or more pages;
-- a table cell with a citation;
-- a sentence that repeats a value of a table in the same section. Exception: the opening sentences
-  that give the answer to the query.""",
+- a table cell with a citation.
+
+A table that combines two or more places has its citations in the headers of its columns or rows.
+For such a table, a title without a citation is not a violation, and neither is a cell whose column
+and row hold values of different sources and that cites them.""",
+    ),
+    QualityRule(
+        name="Each statement said once",
+        report_writer="""\
+In the whole report, avoid saying the same thing twice. A table that gives the values behind a
+sentence is not a repeat.""",
+        report_review_blind="""\
+A statement that the report already makes, said again in words, is a violation. A table that gives
+the values behind a sentence is not a repeat.""",
     ),
 )

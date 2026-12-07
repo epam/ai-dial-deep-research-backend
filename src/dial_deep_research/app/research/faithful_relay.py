@@ -132,8 +132,8 @@ figure matches its source, and how many digits it has, are not yours to judge.""
     QualityRule(
         name="Forecasts named as such",
         report_writer="""\
-Name a forecast as a forecast. When its source labels it, use the source's own word, such as "the
-publication forecasts" or "projects".
+Name a forecast as a forecast. When its source labels it, use the source's own word, such as "is
+forecast" or "is projected".
 
 When a source labels a value as observed or as a forecast, use its label. A label is an explicit
 word, such as "actual", "historical", "forecast" or "projection", or an observation status of a
@@ -151,6 +151,8 @@ a stated date for the source, use today's date in its place. Examples:
 - The last update of a dataset is 2026-06-15, and its values have no observation status. Its value
   for 2026 is a forecast, and its value for June 2026 is a forecast, because both periods end after
   2026-06-15.
+
+The date test decides how you name a value. Do not write the test or its dates in the report.
 
 Write a forecast so that it reads as a forecast, for example "the forecast for 2030", "is expected
 to grow by 3% in 2030" or "the publication expected growth of 3% in 2025". Never write it as what

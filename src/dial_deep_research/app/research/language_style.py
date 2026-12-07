@@ -1,4 +1,5 @@
-"""The language-and-style rules: a neutral register, no exclamation marks or slang, and names.
+"""The language-and-style rules: a neutral register, no exclamation marks or slang, names, and
+when the text names a source.
 
 Only the report steps take part, because the rules govern the report's wording and nothing that
 research retrieves. Emojis are checked by the app itself (`ReportEmojiRule`), so no part here asks a
@@ -62,10 +63,6 @@ from the data sources.""",
         report_writer="""\
 - Refer to a dataset by its name, not by its id: "World Economic Outlook", not `IMF:WEO(1.0.0)`.
   Use a dataset id only inside a citation marker.
-- Name a dataset in the text only when the reader needs its name. Examples: the query asks which
-  datasets cover a topic; one sentence gives values from two or more sources, so the
-  source-selection rule "Every current value, with its own source" asks you to name the source of
-  each value. In other cases, write "the dataset", and let the citation identify it.
 - Cite a value from a dataset only with the `[data_query <id>]` marker of its query. The pill of
   that marker names the dataset. Do not add a `[dataset <urn>]` marker to the same statement.
 - Use `[dataset <urn>]` only to cite a general statement about the dataset, or about its series,
@@ -76,13 +73,34 @@ from the data sources.""",
   gave them. When no data query gave them, for example when an availability query showed
   them, cite the dataset.
 - To name the dataset that a statement comes from, write its name in plain text, without a
-  marker. Right: "The World Economic Outlook dataset reports inflation in the United States at 2%
-  [data_query dq_0123abcd45]". Wrong: "[dataset IMF:WEO(1.0.0)] reports inflation in the United
-  States at 2% [data_query dq_0123abcd45]".
+  marker. Right: "The World Economic Outlook dataset gives the inflation rate of 190 countries
+  [dataset IMF:WEO(1.0.0)]". Wrong: "[dataset IMF:WEO(1.0.0)] gives the inflation rate of 190
+  countries".
 - Put each citation marker after the statement that it supports.""",
         report_review_blind="""\
 a figure that has no citation to a publication or a `[data_query <id>]` marker
 is a violation. A `[dataset <urn>]` marker alone does not cite a figure.""",
+    ),
+    QualityRule(
+        name="Source names in the text",
+        report_writer="""\
+- The citation shows the reader the source, its name and its stated date. So a sentence usually
+  needs no source name. Avoid naming the source when the citation is enough.
+- Example: write "The unemployment rate is forecast at 5.1% in 2026 [data_query dq_0123abcd45]".
+  Do not write "The World Economic Outlook dataset forecasts the unemployment rate at 5.1% in 2026
+  [data_query dq_0123abcd45]".
+- Name a source when the reader needs it. Example: two values for the same requested fact differ.
+  Then name a publication by its kind and its stated date, and a dataset by its name: "A
+  publication of 1 June 2025 forecasts growth of 2.1% [doc 12, page 3]. The World Economic Outlook
+  dataset forecasts 2.4% [data_query dq_0123abcd45]." Another example: the query asks which
+  sources cover a topic.
+- When you name a source, use the name in the document metadata or the data-source descriptions.
+  Never use an id, such as a dataset id or a document id.""",
+        report_review_blind="""\
+These are violations:
+- a source named by an id, such as a dataset id or a document id;
+- two values for the same requested fact that differ, where the reader cannot tell which source
+  gives which value.""",
     ),
 )
 
