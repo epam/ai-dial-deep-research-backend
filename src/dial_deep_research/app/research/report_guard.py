@@ -16,7 +16,7 @@ from dial_deep_research.utils.content import extract_text_from_content
 
 from .citation_lookups import CitationLookups
 from .citations import DatasetSource, cited_document_ids, find_citation_markers
-from .document_metadata import read_titles
+from .document_metadata import read_text_values
 
 
 async def report_guard_sources(
@@ -40,8 +40,8 @@ async def report_guard_sources(
     source = lookups.document_source
     if document_ids and source is not None:
         try:
-            titles = read_titles(
-                await lookups.document_metadata(document_ids), title_key=source.title_key
+            titles = read_text_values(
+                await lookups.document_metadata(document_ids), key=source.title_key
             )
         except Exception:
             titles = {}
