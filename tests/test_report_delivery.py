@@ -672,6 +672,62 @@ async def test_a_title_for_a_document_that_resolved_no_url_is_not_shown(
     assert "documents_requested=2 documents_resolved=1 documents_titled=1" in event
 
 
+_DATED_METADATA_SOURCE = _METADATA_SOURCE.model_copy(update={"date_key": "publication_date"})
+
+
+async def test_a_resolved_publication_date_goes_on_the_card_and_the_pill_only() -> None:
+    runner, choice = _make_runner()
+    _settle(runner, "One [doc 442, page 3]. Two [doc 12, page 1].")
+
+    await _deliver(
+        runner,
+        tool=_sharing_tool(urls={"442": _URL, "12": _OTHER_URL}),
+        mcp_client=_MetadataClient(
+            metadata={
+                442: {_TITLE_KEY: _TITLE, "publication_date": "2025-11-20"},
+                12: {_TITLE_KEY: "Other publication"},
+            }
+        ),
+        metadata_source=_DATED_METADATA_SOURCE,
+        references_tables=(_DOCUMENTS_TABLE,),
+    )
+
+    # The two inline citations come first; the References rows' annotations follow them.
+    annotations = choice.chunks[0]["choices"][0]["delta"]["custom_content"]["annotations"]
+    inline = annotations[:2]
+    assert [a["body"]["title"] for a in inline] == [
+        f"{_TITLE}, page 3 - published 2025-11-20",
+        "Other publication, page 1",
+    ]
+    assert [a["body"]["source"]["attachment"]["title"] for a in inline] == [
+        f"{_TITLE}, page 3 - published 2025-11-20",
+        "Other publication, page 1",
+    ]
+    rows = annotations[2:]
+    assert rows, "the References rows should open their documents"
+    for row in rows:
+        assert " - published" not in row["body"]["title"]
+        assert " - published" not in row["body"]["source"]["attachment"]["title"]
+
+
+async def test_a_channel_without_a_date_key_shows_no_publication_date() -> None:
+    """The metadata may hold a date, but only the configured key decides which value is one."""
+    runner, choice = _make_runner()
+    _settle(runner, "Defaults rise. [doc 442, page 3]")
+
+    await _deliver(
+        runner,
+        tool=_sharing_tool(urls={"442": _URL}),
+        mcp_client=_MetadataClient(
+            metadata={442: {_TITLE_KEY: _TITLE, "publication_date": "2025-11-20"}}
+        ),
+        metadata_source=_METADATA_SOURCE,
+    )
+
+    annotations = choice.chunks[0]["choices"][0]["delta"]["custom_content"]["annotations"]
+    assert annotations[0]["body"]["title"] == f"{_TITLE}, page 3"
+
+
 async def test_a_channel_serving_no_documents_labels_every_pill_from_its_marker(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

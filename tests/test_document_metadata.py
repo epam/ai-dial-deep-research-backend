@@ -18,7 +18,7 @@ from dial_deep_research.app.research.document_metadata import (
     DocumentMetadataError,
     build_resource_uri,
     read_document_metadata,
-    read_titles,
+    read_text_values,
 )
 from dial_deep_research.app_properties import DocumentMetadataSource
 
@@ -48,7 +48,7 @@ class _StubClient:
 async def _titles(body: str, document_ids: list[int] | None = None) -> dict[int, str]:
     """What a caller ends up with: the metadata the read returned, reduced to its titles."""
     metadata = await _metadata(body, document_ids)
-    return read_titles(metadata, title_key=SOURCE.title_key)
+    return read_text_values(metadata, key=SOURCE.title_key)
 
 
 async def _metadata(body: str, document_ids: list[int] | None = None) -> dict[int, dict[str, Any]]:

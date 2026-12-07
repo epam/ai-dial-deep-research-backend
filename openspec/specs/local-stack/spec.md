@@ -22,7 +22,7 @@ The repository SHALL provide a `docker-compose.yml` defining the four DIAL infra
 - **THEN** it SHALL still start successfully and the `deep-research` deployment SHALL be reachable through the chat UI; if the configured MCP server itself is unreachable, agent requests SHALL surface the friendly error string but the stack SHALL still come up
 
 ### Requirement: DIAL adapter routes LLM calls to the upstream provider
-The compose stack SHALL run an `ai-dial-adapter-dial` service (image `epam/ai-dial-adapter-dial:0.20.0`) that exposes the OpenAI-compatible chat-completion endpoint at `http://ai-dial-adapter-dial:5000/openai/deployments/<model>/chat/completions` on the docker network and forwards each call to the configured upstream LLM provider declared in `dial_conf/core/config.json`'s `models.<model>.upstreams` block. The adapter SHALL connect back to DIAL core via `DIAL_URL=http://core:8080` so it can resolve per-request configuration.
+The compose stack SHALL run an `ai-dial-adapter-dial` service (image `epam/ai-dial-adapter-dial`) that exposes the OpenAI-compatible chat-completion endpoint at `http://ai-dial-adapter-dial:5000/openai/deployments/<model>/chat/completions` on the docker network and forwards each call to the configured upstream LLM provider declared in `dial_conf/core/config.json`'s `models.<model>.upstreams` block. The adapter SHALL connect back to DIAL core via `DIAL_URL=http://core:8080` so it can resolve per-request configuration.
 
 #### Scenario: Model endpoint resolves on the docker network
 - **WHEN** DIAL core proxies a chat-completion request whose target model declares an `endpoint` of `http://ai-dial-adapter-dial:5000/openai/deployments/<model>/chat/completions`
@@ -185,7 +185,7 @@ The repository SHALL keep application instances (client configs) in a gitignored
   `applications-template.json` and `application-schemas-template.json` remain tracked
 
 ### Requirement: Pinned infrastructure images
-The compose file SHALL pin concrete image tags (not `latest`) for the upstream DIAL core, chat UI, themes, redis, and DIAL adapter services: `epam/ai-dial-core:0.49.2`, `epam/ai-dial-chat:1.2.4`, `epam/ai-dial-chat-themes:0.21.0`, `redis:7.2.4-alpine3.19`, `epam/ai-dial-adapter-dial:0.20.0`. The themes tag SHALL be one built for the pinned chat's line, because a themes configuration built for another chat line loads without an error and applies almost nothing.
+The compose file SHALL pin a concrete image tag (not `latest`) for each upstream service: DIAL core, the chat UI, themes, redis and the DIAL adapter. The compose file is the one place that names these tags. The themes tag SHALL be one built for the pinned chat's line, because a themes configuration built for another chat line loads without an error and applies almost nothing.
 
 #### Scenario: Reproducible stack
 - **WHEN** two contributors run `make infra-up` on different machines at different times without pulling new tags

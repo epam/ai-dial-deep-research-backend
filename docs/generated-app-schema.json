@@ -266,6 +266,20 @@
             "description": "Key holding a document's human title in this channel's metadata, for example publication_title. The metadata resource answers with each document's metadata under the channel's own key names, so this says which of them to read. A document whose metadata has no usable value under this key keeps the doc <id>, page <ix> label. Set it together with document_metadata_resource, which is required on a generic_rag server; only a generic_rag server may set either.",
             "title": "Document Title Key"
           },
+          "document_date_key": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Key holding a document's publication date in this channel's metadata, for example publication_date. With it, the popup card and the pill of a document citation show the publication date as the metadata gives it, and the document statistics read their dates under it. A value that is not an ISO 8601 date, or a date and time, counts for no statistics. Without it, no card or pill shows a publication date, and document_stats cannot be set. Only a generic_rag server may set it.",
+            "title": "Document Date Key"
+          },
           "list_datasets_tool": {
             "anyOf": [
               {
@@ -391,12 +405,6 @@
                     "title": "List Documents Tool",
                     "type": "string"
                   },
-                  "document_date_key": {
-                    "description": "The metadata key that holds a document's publication date, for example publication_date. A value that is not an ISO 8601 date, or a date and time, is ignored.",
-                    "minLength": 1,
-                    "title": "Document Date Key",
-                    "type": "string"
-                  },
                   "document_type_key": {
                     "anyOf": [
                       {
@@ -420,8 +428,7 @@
                   }
                 },
                 "required": [
-                  "list_documents_tool",
-                  "document_date_key"
+                  "list_documents_tool"
                 ],
                 "title": "DocumentStats",
                 "type": "object"
@@ -431,7 +438,7 @@
               }
             ],
             "default": null,
-            "description": "How to list this server's documents for the document statistics. With it, the application lists every document at the start of every turn and shows the models how many documents there are and which publication dates they cover, overall and per type when document_type_key is set. It requests at most 10 pages. When a page cannot be listed, or 10 pages do not reach the total, the models are told for that turn that the list of documents could not be obtained. Without it, the application makes no document call. The list tool need not appear in tools_to_include. Only a generic_rag server may set it."
+            "description": "How to list this server's documents for the document statistics. With it, the application lists every document at the start of every turn and shows the models how many documents there are and which publication dates they cover, overall and per type when document_type_key is set. It requests at most 10 pages. When a page cannot be listed, or 10 pages do not reach the total, the models are told for that turn that the list of documents could not be obtained. Without it, the application makes no document call. The publication dates are read under document_date_key, which must be set with it. The list tool need not appear in tools_to_include. Only a generic_rag server may set it."
           },
           "client_meta_key": {
             "anyOf": [

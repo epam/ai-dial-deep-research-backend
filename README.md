@@ -192,7 +192,9 @@ carries an identifier that means something only inside the server that issued it
 - a `generic_rag` server names its `file_sharing_tool` (`get_citation_url`, for a Generic RAG
   deployment), through whose copy the reader opens a cited page, and its
   `document_metadata_resource` and `document_title_key`, which name the publication a pill stands
-  for rather than its id;
+  for rather than its id. It may also name `document_date_key`, the metadata key of a document's
+  publication date, which a document citation's popup card and pill show and the document
+  statistics read;
 - a `statgpt` server names its `list_datasets_tool`, which gives a cited dataset its name and
   the address the citation opens, and its `client_meta_key`, the `_meta` key its tool results
   carry their client payload under (such as `acme.example.org/client`). That payload gives a cited

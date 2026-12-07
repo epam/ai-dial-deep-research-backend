@@ -522,6 +522,7 @@ def convert_citations(
     *,
     document_urls: Mapping[int, str],
     document_titles: Mapping[int, str] | None = None,
+    document_dates: Mapping[int, str] | None = None,
     dataset_sources: Mapping[str, DatasetSource] | None = None,
     data_queries: Mapping[str, DataQueryRecord] | None = None,
     pill_title_max_chars: int | None = None,
@@ -543,6 +544,8 @@ def convert_citations(
         document_titles: the publication title of each document one was obtained for, by document
             id. An absent id is labelled from its marker instead; a caller that resolves no
             titles at all passes nothing and every label reads as the marker did.
+        document_dates: the publication date of each document one was obtained for, by document
+            id, as the metadata gives it. A document's card carries it; an absent id has no date.
         dataset_sources: what the catalogue reported about each cited dataset, by URN. A URN that
             is absent, or whose URL is not one a browser can open, keeps its citations as text; a
             caller resolving no datasets at all passes nothing and every dataset marker stays. It
@@ -559,6 +562,7 @@ def convert_citations(
             default is opaque and unique per tag.
     """
     titles = document_titles or {}
+    dates = document_dates or {}
     datasets = dataset_sources or {}
     queries = data_queries or {}
     markers = find_citation_markers(text, glossary=glossary)
@@ -616,6 +620,7 @@ def convert_citations(
                     tag_id=tag_id,
                     citation=citation,
                     document_titles=titles,
+                    document_dates=dates,
                     pill_title_max_chars=pill_title_max_chars,
                     filter_line_max_chars=filter_line_max_chars,
                 )
@@ -739,6 +744,7 @@ def _build_annotation(
     tag_id: str,
     citation: ConvertibleCitation,
     document_titles: Mapping[int, str],
+    document_dates: Mapping[int, str],
     pill_title_max_chars: int | None,
     filter_line_max_chars: int,
 ) -> Annotation:
@@ -760,21 +766,28 @@ def _build_annotation(
     is labelled by the dataset it ran against the same way, and by its own marker text,
     unshortened, when it reported no dataset.
 
-    Only the card of a dataset or data-query citation goes on to the dataset's last-update date:
-    the pill is the narrowest label, and the date is not what tells two sources apart.
+    The card goes on to the source's stated date — a document's publication date, a dataset's or a
+    data query's dataset's last-update date. A document's pill carries its publication date too,
+    after the page and never shortened, because the client titles the document preview with the
+    pill's label. A dataset's and a data query's pill open no preview, so they stay without it.
     """
     quote: str | None = None
-    last_updated: str | None = None
+    stated_date: str | None = None
+    pill_date = ""
     if isinstance(citation, ConvertibleDocumentCitation):
         title = document_titles.get(citation.document_id)
         leading = title if title else f"doc {citation.document_id}"
         trailing = f", page {citation.page}"
         pill_leading = _shorten_for_pill(leading, pill_title_max_chars) if title else leading
+        published = document_dates.get(citation.document_id)
+        stated_date = f"published {published}" if published else None
+        pill_date = f" - {stated_date}" if stated_date else ""
     elif isinstance(citation, ConvertibleDatasetCitation):
         leading = citation.source.name if citation.source.name else citation.dataset_id
         trailing = _DATASET_LABEL_SUFFIX
         pill_leading = _shorten_for_pill(leading, pill_title_max_chars)
         last_updated = citation.source.last_updated
+        stated_date = f"last update {last_updated}" if last_updated else None
     else:
         quote = _data_query_quote(citation.record, max_line_chars=filter_line_max_chars)
         if citation.urn is None:
@@ -787,15 +800,16 @@ def _build_annotation(
             trailing = _DATASET_LABEL_SUFFIX
             pill_leading = _shorten_for_pill(leading, pill_title_max_chars)
             last_updated = source.last_updated if source is not None else None
+            stated_date = f"last update {last_updated}" if last_updated else None
     card_title = f"{leading}{trailing}"
-    if last_updated:
-        card_title = f"{card_title} - last update {last_updated}"
+    if stated_date:
+        card_title = f"{card_title} - {stated_date}"
     return _annotation(
         index=index,
         tag_id=tag_id,
         citation=citation,
         card_title=card_title,
-        pill_title=f"{pill_leading}{trailing}",
+        pill_title=f"{pill_leading}{trailing}{pill_date}",
         quote=quote,
     )
 

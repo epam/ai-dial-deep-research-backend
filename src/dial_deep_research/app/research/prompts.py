@@ -901,9 +901,6 @@ ratings, processing or elapsed times, iteration counts, token counts. Not as fie
 prose, not in a table cell.
 - Anything about the tools the research used: no tool names, no error messages, no count of
 attempts.
-- An account of how research searched, such as which sources it checked or that one source does
-not give a fact that another source gives. The "Source selection" rules say which statements about
-missing evidence are required.
 - Required: when evidence for an item that the research question or the approved plan asks for
 could not be retrieved — the findings show a tool failing for it and no other result supplies it —
 say so. State what could not be retrieved and what therefore cannot be concluded, for example "the
@@ -1149,9 +1146,9 @@ Write one item for each violation. Each item gives:
 - the one change that makes the passage meet the rule.
 
 Ask for the smallest change that keeps the values and the answer. Do not offer a choice of changes.
-Never ask to remove or move content that a rule requires. Never ask for content that a rule
-excludes. When an item asks to add values, name the section and the form that the rules
-require.
+Ask to remove content only when a rule excludes it. Never ask to move content that a rule
+requires. Never ask for content that a rule excludes. When an item asks to add values, name the
+section and the form that the rules require.
 """
 
 

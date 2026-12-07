@@ -86,7 +86,7 @@ from .dataset_metadata import KIND_DATASET_CALL_FAILED, DatasetMetadataError
 from .document_metadata import (
     KIND_METADATA_READ_FAILED,
     DocumentMetadataError,
-    read_titles,
+    read_text_values,
 )
 from .file_sharing import FileSharingError, share_documents
 from .graph import build_research_graph
@@ -750,7 +750,7 @@ class ResearchRunner:
             # References row is not filtered with it — a source the report cites is listed
             # whether or not the reader can open it.
             titles = (
-                read_titles(document_metadata, title_key=metadata_source.title_key)
+                read_text_values(document_metadata, key=metadata_source.title_key)
                 if metadata_source is not None
                 else {}
             )
@@ -760,10 +760,23 @@ class ResearchRunner:
                 if document_id in document_urls
             }
             delivery.documents_titled = len(titles_of_resolved)
+            # A publication date labels a card the way a title does, so it is kept only for the
+            # documents that resolved a URL, for the same reason.
+            dates = (
+                read_text_values(document_metadata, key=metadata_source.date_key)
+                if metadata_source is not None and metadata_source.date_key is not None
+                else {}
+            )
+            dates_of_resolved = {
+                document_id: date
+                for document_id, date in dates.items()
+                if document_id in document_urls
+            }
             converted = convert_citations(
                 removal.text,
                 document_urls=document_urls,
                 document_titles=titles_of_resolved,
+                document_dates=dates_of_resolved,
                 dataset_sources=dataset_sources,
                 data_queries=data_queries.records,
                 pill_title_max_chars=pill_title_max_chars,

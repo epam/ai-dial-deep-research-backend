@@ -155,9 +155,9 @@ Once the query is clear, draft a short, concrete research plan. The plan does tw
   plausibly covers the query topic, the plan MUST name it. Use generic "Check relevant <data source types>"
   only when nothing in the list fits, and never invent source names. Exception: when the query
   limits where to look, name only the data sources that the query allows.
-- When the query asks for the latest, most recent or current value of an indicator, the plan item
-  asks for its latest actual value, not the last observation of the series, which can be a
-  forecast.
+- When the query asks for the newest value of an indicator, in any words, the plan item asks for
+  its latest actual value. The last observation of a series can be a forecast. The word "actual"
+  in this plan item is not a qualifier.
 - Record the plan with the `update_plan` tool. Its response is a block with the current
   query and the recorded plan, each under its label.
 - Present the block to the user VERBATIM — reproduce it exactly as the tool returned

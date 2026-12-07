@@ -36,7 +36,8 @@ The fetch has up to three parts, run concurrently:
 - **the documents**, when the `generic_rag` server sets `document_stats`: the list-documents tool's
   pages of `page_size` documents, one after another until the first page's `total_count` is
   reached, at most `MAX_DOCUMENT_PAGES` pages, reduced to the document count and the
-  publication-date range, overall and per type.
+  publication-date range, overall and per type. The dates are read under the server's
+  `document_date_key`.
 
 ```mermaid
 flowchart LR
@@ -599,7 +600,10 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   `mcp_servers[].document_metadata_resource` with the cited ids substituted. It answers with each
   document's stored metadata whole; the label takes the value under
   `mcp_servers[].document_title_key` and a References row takes its configured columns out of the
-  same answer, so a pill's title and its row's first cell are one fact rather than two lookups. A `generic_rag` server must name both, and the read asks about
+  same answer, so a pill's title and its row's first cell are one fact rather than two lookups. A
+  document's card and pill end with ` - published <date>`, the value under
+  `mcp_servers[].document_date_key`, when the server sets that optional key; the pill carries it
+  because DIAL Chat titles the document preview with the pill's label. A `generic_rag` server must name the resource and the title key, and the read asks about
   every cited document — which is what frees it from the file-sharing answer — while only the titles
   of documents that resolved a URL reach a label or the titled count. Its failures are graded one step
   below the file-sharing ones because a title costs a label rather than a link: naming no resource

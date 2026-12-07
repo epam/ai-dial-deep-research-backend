@@ -30,9 +30,7 @@ _FAILED_BLOCK = "Document statistics:\nfailed to obtain list of documents"
 
 
 def _config(**overrides: Any) -> DocumentStats:
-    return DocumentStats.model_validate(
-        {"list_documents_tool": _TOOL, "document_date_key": _DATE, **overrides}
-    )
+    return DocumentStats.model_validate({"list_documents_tool": _TOOL, **overrides})
 
 
 def _document(number: int, *, date: Any = "2024-01-10", doc_type: Any = "Newsletter") -> dict:
@@ -71,7 +69,7 @@ def instant_retries(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def _fetch(fake: FakeMcpServer, **overrides: Any) -> document_stats.DocumentStatsFetch:
     return await fetch_document_stats(
-        fake.client(), server_name="documents", config=_config(**overrides)
+        fake.client(), server_name="documents", config=_config(**overrides), date_key=_DATE
     )
 
 
@@ -462,6 +460,7 @@ _DOCUMENT_SERVER: dict[str, Any] = {
     "file_sharing_tool": "get_citation_url",
     "document_metadata_resource": "documents://metadata/{document_ids}",
     "document_title_key": "publication_title",
+    "document_date_key": _DATE,
     "references_table": {"title": "Documents", "columns": [{"heading": "T", "key": "t"}]},
 }
 
@@ -474,7 +473,7 @@ _DATASET_SERVER: dict[str, Any] = {
     "references_table": {"title": "Datasets", "columns": [{"heading": "N", "key": "name"}]},
 }
 
-_STATS = {"list_documents_tool": _TOOL, "document_date_key": _DATE}
+_STATS = {"list_documents_tool": _TOOL}
 
 
 def _properties(*servers: dict[str, Any]) -> ApplicationProperties:

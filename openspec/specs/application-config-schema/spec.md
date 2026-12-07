@@ -455,7 +455,9 @@ appear in that server's `tools_to_include` (see **report-citations** and **dial-
 `document_title_key`, naming the MCP resource this server serves document metadata from and the
 metadata key that holds a document's human title in this channel's schema. The **report-citations**
 capability owns what that resource must answer with; these fields carry only where to read it and
-which key to take, and they are the only things the app knows about either before reading.
+which key holds the title. The app reads further keys of the same answer only where configuration
+names them: the optional `document_date_key` (see the requirement on the document date key), and
+the column keys of the server's `references_table`.
 
 `document_metadata_resource` SHALL be a resource URI template carrying exactly one placeholder,
 `{document_ids}`. A value with no placeholder, or with more than one, SHALL be rejected: the app
@@ -536,6 +538,49 @@ than a validation error — what a server serves is known only when it is read, 
 
 - **WHEN** a configuration carries a `statgpt` server and no `generic_rag` server
 - **THEN** validation SHALL pass, and no document-metadata resource SHALL be configured
+
+### Requirement: A generic_rag MCP server may declare its document date key
+
+`MCPClientSettings` SHALL expose one optional string field, `document_date_key`, default `None`,
+non-empty when set: the metadata key that holds a document's publication date in this channel's
+schema, for example `publication_date`. Two features read the value under it: the citation card of a
+cited document (**report-citations**), and the document statistics when `document_stats` is set.
+
+The field description SHALL tell the admin that with it, a document citation's popup card shows the
+publication date, and the document statistics read the dates under it. Without it, no card shows a
+publication date, and `document_stats` cannot be set.
+
+**Only a `generic_rag` server may set it**, and a configuration where any other server type does
+SHALL be rejected with a validation error naming that server. It is a plain string field on
+`MCPClientSettings`, for the reason the title key is one.
+
+Naming a key no document carries SHALL NOT be a validation error, because the stored metadata is
+only known at request time. A missing key leaves the cards without a date and the statistics without
+dates.
+
+Because the field is optional, `dial_conf/core/applications-template.json` SHALL NOT set it.
+
+#### Scenario: A document server names its date key
+
+- **WHEN** a `generic_rag` server entry sets `document_date_key` to `publication_date`
+- **THEN** validation SHALL pass, and the value SHALL be available to the citation step and to the
+  document statistics
+
+#### Scenario: A document server without a date key is valid
+
+- **WHEN** a `generic_rag` server entry sets no `document_date_key` and no `document_stats`
+- **THEN** validation SHALL pass
+
+#### Scenario: A dataset server setting a date key is rejected
+
+- **WHEN** a `statgpt` server entry sets `document_date_key`
+- **THEN** validation SHALL fail with an error naming that server and stating that only a
+  `generic_rag` server may set it
+
+#### Scenario: An empty date key is rejected
+
+- **WHEN** a server entry sets `document_date_key` to an empty string
+- **THEN** validation SHALL fail with an error identifying the field
 
 ### Requirement: MCP server declares its list-datasets tool
 
@@ -1066,18 +1111,23 @@ SHALL be a nested object that rejects unknown fields, with these fields:
 
 - `list_documents_tool: str`, required, non-empty: the name of the server's tool that lists the
   indexed documents with their metadata.
-- `document_date_key: str`, required, non-empty: the metadata key that holds a document's
-  publication date, for example `publication_date`.
 - `document_type_key: str | None`, default `None`, non-empty when set: the metadata key that holds
   a document's type, for example `publication_type`. When set, the statistics are also reported
   per type.
 - `page_size: int`, default `1000`, constrained `ge=1`: how many documents one call of the list
   tool requests.
 
-The two keys are configured rather than discovered because a Generic RAG channel defines its own
+The statistics read each document's publication date under the server's `document_date_key`
+(see the requirement on the document date key). **A server that sets `document_stats` SHALL name
+`document_date_key`**, and a configuration where it does not SHALL be rejected with a validation
+error naming that server and both fields: the statistics report which publication dates the
+documents cover, and without the key they have no dates to report. `document_stats` SHALL NOT carry
+a date key of its own, so one key says where a channel keeps the publication date.
+
+The keys are configured rather than discovered because a Generic RAG channel defines its own
 metadata schema, so the names of its date and type fields differ between channels. Setting the
-same key for both SHALL NOT be a validation error: no channel is known to need it, and nothing
-breaks when one does.
+same key for the date and the type SHALL NOT be a validation error: no channel is known to need it,
+and nothing breaks when one does.
 
 The field description SHALL tell the admin that with `document_stats` the app lists every
 document at the start of every turn and shows the models how many documents there are and which
@@ -1103,10 +1153,11 @@ Because the field is optional, `dial_conf/core/applications-template.json` SHALL
 
 #### Scenario: A generic_rag server configures document statistics
 
-- **WHEN** a `generic_rag` server entry sets `document_stats` with `list_documents_tool`
-  `list_documents`, `document_date_key` `publication_date` and `document_type_key`
+- **WHEN** a `generic_rag` server entry sets `document_date_key` `publication_date`, and
+  `document_stats` with `list_documents_tool` `list_documents` and `document_type_key`
   `publication_type`
-- **THEN** validation SHALL pass, and `page_size` SHALL equal `1000`
+- **THEN** validation SHALL pass, the statistics SHALL read the dates under `publication_date`, and
+  `page_size` SHALL equal `1000`
 
 #### Scenario: A statgpt server configuring document statistics is rejected
 
@@ -1116,14 +1167,26 @@ Because the field is optional, `dial_conf/core/applications-template.json` SHALL
 
 #### Scenario: An incomplete or malformed object is rejected
 
-- **WHEN** a `document_stats` object omits `document_date_key`, sets `page_size` to 0, or carries
-  an unknown field
+- **WHEN** a `document_stats` object omits `list_documents_tool`, sets `page_size` to 0, or carries
+  an unknown field such as `document_date_key`
 - **THEN** validation SHALL fail with an error identifying that field
+
+#### Scenario: A date key inside the statistics names where it goes
+
+- **WHEN** a `document_stats` object sets `document_date_key`
+- **THEN** validation SHALL fail with an error saying to set `document_date_key` on the
+  `generic_rag` server entry
 
 #### Scenario: The type key is optional
 
 - **WHEN** a `document_stats` object sets no `document_type_key`
 - **THEN** validation SHALL pass, and the statistics SHALL carry no per-type part
+
+#### Scenario: Document statistics without the server's date key are rejected
+
+- **WHEN** a `generic_rag` server entry sets `document_stats` and no `document_date_key`
+- **THEN** validation SHALL fail with an error naming that server, `document_stats` and
+  `document_date_key`
 
 ### Requirement: Prompts carry the channel's client rules
 

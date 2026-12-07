@@ -419,7 +419,8 @@ def test_both_reviews_write_a_violation_in_one_format() -> None:
     items = _words(VIOLATION_ITEMS)
     assert "the one change that makes the passage meet the rule." in items
     assert "Do not offer a choice of changes." in items
-    assert "Never ask to remove or move content that a rule requires." in items
+    assert "Ask to remove content only when a rule excludes it." in items
+    assert "Never ask to move content that a rule requires." in items
     assert "Never ask for content that a rule excludes." in items
     assert "name the section and the form that the rules require." in items
 

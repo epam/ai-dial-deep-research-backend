@@ -524,3 +524,65 @@ def test_the_first_instruction_names_the_approved_plan() -> None:
 def test_the_review_schemas_carry_no_note_for_developers() -> None:
     for schema in (ResearchReview, ReportReview):
         assert "research record" not in schema.model_json_schema()["description"]
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_a_nearest_match_and_a_value_for_another_period_are_not_ruled_out_as_unrequested() -> None:
+    terms = _flat(SOURCE_SELECTION_TERMS)
+    writer = _flat(render_source_selection(RuleStep.REPORT_WRITER, BOTH_SOURCE_KINDS))
+    assert "for other periods. It is not a value for the requested fact." not in terms
+    assert "an earlier value, or a value for another period, that the query" not in terms
+    assert "### Other periods and earlier values only when asked" not in writer
+    assert "Do not give an earlier value, or a value for another period" not in writer
+
+
+def test_a_change_asks_for_its_start_value() -> None:
+    assert (
+        "When the query or the approved plan asks about a change, the values that show the change"
+        " are requested facts. They include the value at the start of the change."
+        in _flat(SOURCE_SELECTION_TERMS)
+    )
+
+
+def test_the_report_says_plainly_that_the_sources_do_not_give_a_requested_fact() -> None:
+    writer = _flat(render_source_selection(RuleStep.REPORT_WRITER, BOTH_SOURCE_KINDS))
+    assert (
+        "When the findings hold no exact match for a requested fact, say plainly that the sources"
+        " do not give it." in writer
+    )
+    assert "say that the sources give no exact match" not in writer
+
+
+def test_one_rule_bans_a_list_of_the_sources_or_searches() -> None:
+    writer = _flat(render_source_selection(RuleStep.REPORT_WRITER, BOTH_SOURCE_KINDS))
+    blind = _flat(render_source_selection(RuleStep.REPORT_REVIEW_BLIND, BOTH_SOURCE_KINDS))
+    grounded = _flat(render_source_selection(RuleStep.REPORT_REVIEW_GROUNDED, BOTH_SOURCE_KINDS))
+    rule = "Do not list the sources or the searches that research used."
+    assert rule in writer
+    assert rule in grounded
+    assert "A list of the sources or the searches that research used is a violation." in blind
+    for prompt in (writer, blind, grounded):
+        assert "account of the search" not in prompt.lower()
+        assert "do not say that another source of the same kind does not give it" not in prompt
+
+
+def test_a_finding_in_words_about_a_period_gives_its_period() -> None:
+    writer = _flat(render_source_selection(RuleStep.REPORT_WRITER, BOTH_SOURCE_KINDS))
+    blind = _flat(render_source_selection(RuleStep.REPORT_REVIEW_BLIND, BOTH_SOURCE_KINDS))
+    grounded = _flat(render_source_selection(RuleStep.REPORT_REVIEW_GROUNDED, BOTH_SOURCE_KINDS))
+    rule = (
+        "Give the described period of each value. This applies also to a finding in words about a"
+        " period."
+    )
+    assert rule in writer
+    assert rule in grounded
+    reason = "Without its period, a finding in words about an earlier period reads as current."
+    assert reason in writer
+    assert reason in grounded
+    assert (
+        "A value without its described period is a violation. This applies also to a finding in"
+        " words about a period." in blind
+    )
