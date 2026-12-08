@@ -63,10 +63,14 @@ The default sections' own rules live in their descriptions (see **application-co
 short: the Overview states the question as research understood it and the kinds of source that
 research covered, and it does not give the answer. Key Findings gives the direct answer to what the
 query in `<research_question>` asks for, whatever kind of ask it is, and the nearest answer when the
-sources give no exact one. Key Findings opens with the answer to the query in one to three
-sentences, then gives the values and details behind the answer; when the answer needs no details,
-the section holds only the opening. When the query asks about more than one topic, the details of
-each topic go under a `###` sub-heading of their own. Key Findings gives no context. What only the
+sources give no exact one. When the query asks about two or more topics,
+Key Findings gives each topic a `###` sub-section, the first topic too, and starts each sub-section
+with its answer. A topic is a separate question of the query, such as the level of unemployment and
+the causes of its change. Before the sub-sections, Key Findings can give a short answer to the whole
+query that no single sub-section gives, only when it helps the reader, and it answers no single
+topic there. When the query asks about one topic, Key Findings starts with the most direct answer,
+then gives the values and details behind it; when the answer needs no details, it gives only the
+answer. Key Findings gives no context. What only the
 approved plan asks for is not part of the answer: the Key Findings description sends it to
 Additional context, never to Key Findings. Additional context gives the content from the sources
 that the query does not ask for, but that helps the reader read the answer, and it does not give the
@@ -80,7 +84,9 @@ the writer's formatting rules apply to it.
 
 Every configured section the writer writes SHALL be present in the report. A section SHALL NOT be
 filled with text the findings do not support in order to make it appear; a section the findings
-leave nothing to say about SHALL say that plainly instead of being dropped.
+leave nothing to say about SHALL hold a sentence that tells the reader so, such as "This report has
+no additional context for this answer.", instead of being dropped. The writer's structure
+instruction states this for every section, so no section description repeats it.
 
 A report that cites no source at all SHALL still carry the References section, saying so, rather
 than omitting it: that outcome is a failure of the research to find citable evidence, and hiding it
@@ -117,12 +123,19 @@ section off, and no section of a configured structure SHALL be a references sect
 - **THEN** the writer's instructions SHALL put the GDP growth forecast in Key Findings and the
   unemployment forecast in Additional context
 
-#### Scenario: Key Findings opens with the answer
+#### Scenario: Each topic of Key Findings leads with its answer
 
 - **WHEN** a research turn runs on an instance that does not configure a report structure, and the
   user asks about two topics, such as the `IMF:WEO` forecasts of GDP growth and of inflation
-- **THEN** the writer's instructions SHALL have Key Findings open with the answer in one to three
-  sentences, and give the details of each topic under a `###` sub-heading of its own
+- **THEN** the writer's instructions SHALL have Key Findings give each topic a `###` sub-section,
+  the first topic too, and start each sub-section with its answer
+
+#### Scenario: One topic starts with its answer
+
+- **WHEN** a research turn runs on an instance that does not configure a report structure, and the
+  user asks only for the `IMF:WEO` forecast of a country's GDP growth
+- **THEN** the writer's instructions SHALL have Key Findings start with the most direct answer, and
+  then give the values and details behind it
 
 #### Scenario: Configured structure replaces the default
 
@@ -168,8 +181,9 @@ section off, and no section of a configured structure SHALL be a references sect
 #### Scenario: A section the findings do not support is not padded
 
 - **WHEN** the findings leave a configured section with nothing substantive to say
-- **THEN** that section SHALL say so plainly and SHALL NOT be filled with text the findings do
-  not support
+- **THEN** that section SHALL hold a sentence that tells the reader so, such as "This report has
+  no additional context for this answer.", and SHALL NOT be filled with text the findings do not
+  support
 
 #### Scenario: The writer is told to keep sub-headings short
 
@@ -1563,8 +1577,9 @@ The report-format rule on tables and on the order of values SHALL be a generic p
 "Report format", that applies to every section. It is the one place that says when values go in a
 table, what a table holds and how it is cited, so the other rules point to it for tables. The
 writer's Formatting section SHALL tell it to prefer short paragraphs and bullet lists inside a
-section, and SHALL point to "Report format" for figures and tables. The policy SHALL have one rule,
-"Tables of one source". Its writer part SHALL say:
+section, and SHALL point to "Report format" for figures and tables. The policy SHALL have two rules,
+"Tables of one source" and "Each statement said once". The policy's headings SHALL say that these
+rules say how the report presents its content. The writer part of "Tables of one source" SHALL say:
 
 - one place is one page of a publication or one dataset; an indicator value is the value of an
   indicator for a geography, a period or a scenario;
@@ -1576,26 +1591,34 @@ section, and SHALL point to "Report format" for figures and tables. The policy S
   Findings holds only values for what the query asks for; when the values of one place belong to
   two sections, each section gets its own table or sentence;
 - values that a source quotes from another organisation belong to another place;
-- the title of a table names its source by the dataset name or the publication title, gives the
-  stated date of the source, and cites the page, or each data query, that gives the values of the
-  table; the cells carry no citation;
-- a value of a table is not repeated outside the table in the same section, except in the opening
-  sentences that give the answer to the query; a sentence next to the table can say what the table
-  gives, such as the indicator and the period, without its values;
+- each table has a short title that says what the table shows, such as the indicator, the
+  geography and the period, and that ends with the citation of the page, or of each data query,
+  that gives the values of the table; the title stands in the line right above the table;
+- the title keeps to what the table shows; when the reader needs more, such as how the table bears
+  on the answer, a sentence before the title says it;
+- the title names no publication or dataset, and gives the stated date only when the answer needs
+  it, such as when the query asks how a value was revised;
+- the cells carry no citation;
 - a table has no row, column or cell for a value that another rule omits;
 - the values for one requested fact follow the order of their stated dates, the latest first, and
   the near matches from the nearest, in sentences and in tables;
 - a table that combines two or more places is the exception: only the query or the approved plan
-  can ask for it, and then a sentence right before or right after the table says which source gives
-  which values and cites each source, and the cells carry no citation.
+  can ask for it, and then each source is cited in the header of the column or the row that holds
+  its values, and a cell is cited only when its column and its row hold values of different
+  sources.
 
 Its blind-review part SHALL make the blind review report: three or more indicator values in one
 section, outside a table, that cite the same page or the same data query; a value in a Key Findings
 table for something that the query does not ask for; a table with one or two indicator values; a
-table title that does not name its source or gives no stated date; a table title that does not cite
-the page or the data queries of the table's values; a table title that cites two or more pages; a
-table cell with a citation; and a sentence that repeats a value of a table in the same section,
-except the opening sentences that give the answer to the query.
+table title that does not say what the table shows; a table title that names the publication or
+the dataset; a table title that does not cite the page or the data queries of the table's values; a
+table title that cites two or more pages; and a table cell with a citation. It SHALL also say that a table that combines values of two or
+more pages or datasets has its citations in the headers of its columns or rows, so that for such a
+table a title without a citation is not a violation, and neither is a cell whose column and row
+hold values of different pages or datasets and that cites them.
+
+Repetition of a statement, in a table or in words, is the concern of the rule "Each statement said
+once" (see "The report says each statement once").
 
 The rule SHALL set no grounded-review part: the grounded review judges the draft against its writer
 part, because the place that each value comes from shows only in the findings (see
@@ -1616,8 +1639,8 @@ table rules.
 #### Scenario: A table in Additional context follows the same rule
 
 - **WHEN** a draft gives context from one `IMF:WEO` data query in a table in Additional context
-- **THEN** the writer's instructions SHALL have the table's title name the dataset, give its
-  stated date and carry the data query's citation, and SHALL have the cells carry no citation
+- **THEN** the writer's instructions SHALL have the table's title say what the table shows and
+  carry the data query's citation, and SHALL have the cells carry no citation
 
 #### Scenario: One or two values of one place go in a sentence
 
@@ -1638,11 +1661,50 @@ table rules.
 - **THEN** the blind review SHALL report the unemployment row, and the writer's instructions SHALL
   give the unemployment forecast in Additional context
 
-#### Scenario: The opening may repeat a value of a table
+#### Scenario: A table title says what the table shows
 
-- **WHEN** Key Findings opens with "GDP is forecast to grow by 3.2% in 2026" and a table below gives
-  the same value
-- **THEN** the blind review SHALL NOT report the repetition
+- **WHEN** a draft gives a table of `IMF:WEO` GDP growth forecasts for three countries and
+  2026-2028, titled "World Economic Outlook, last updated 15 April 2026"
+- **THEN** the blind review SHALL report the title, and the writer's part SHALL have asked for a
+  title such as "GDP growth forecasts, 2026-2028" followed by the data query's citation
+
+#### Scenario: A combined table cites its sources in its headers
+
+- **WHEN** the query asks for a table that compares `IMF:WEO` forecasts with the forecasts of page 4
+  of `Market Outlook 2025`, one column for each source
+- **THEN** the writer's part SHALL have asked for the citation of each source in its column header,
+  and the blind review SHALL NOT report the header citations or the title
+
+### Requirement: The report says each statement once
+
+The policy "Report format" SHALL have a second rule, "Each statement said once". Its writer part
+SHALL tell the writer to avoid saying the same thing twice in the whole report, and SHALL say that
+a table that gives the values behind a sentence is not a repeat. Its blind-review part SHALL make a
+statement that the report already makes, said again in words, a violation, with the same exception
+for a table. The rule SHALL set no grounded-review part: the grounded review judges the draft
+against the writer part, as for every rule of the policy.
+
+The rule is broad on purpose: it states the goal, not a list of the forms a repeat takes, so that it
+covers repeats that nobody foresaw, such as a Key Findings opening that repeats its sub-sections or
+an Additional context sentence that restates the answer.
+
+#### Scenario: A sentence that restates the answer is reported
+
+- **WHEN** a draft's Key Findings says "GDP is forecast to grow by 3.2% in 2026", and its Additional
+  context says again that growth of 3.2% is forecast for 2026
+- **THEN** the blind review SHALL report the second statement as a repeat
+
+#### Scenario: A table behind a sentence is not a repeat
+
+- **WHEN** a draft says "GDP growth is forecast to slow in each of the three countries", and a table
+  below it gives the `IMF:WEO` growth forecasts of the three countries
+- **THEN** the blind review SHALL NOT report the table as a repeat
+
+#### Scenario: Each review receives its part of the rule
+
+- **WHEN** the blind review's and the grounded review's prompts are rendered
+- **THEN** the blind review SHALL receive the blind-review part of "Each statement said once", and
+  the grounded review its writer part
 
 ### Requirement: Both report reviews judge by the writer's rules and write a violation the same way
 
