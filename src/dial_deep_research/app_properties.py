@@ -801,12 +801,16 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
         description="The direct answer to what the query in `<research_question>` asks for,"
         " whatever kind of ask it is, such as a value, a trend, a comparison, a cause or a list."
         " What only the approved plan asks for is not part of the answer. Give it in Additional"
-        " context, never in Key Findings. Open with the answer to the"
-        " query in one to three sentences. After the opening, give the values and details behind"
-        " the answer. When the answer needs no details, the section holds only the opening. When"
-        " the query asks about more than one topic, give the details of each topic under a `###`"
-        " sub-heading of its own. When the sources give no exact answer, give here the nearest"
-        " answer that they give."
+        " context, never in Key Findings. When the query asks about two or more topics, give each"
+        " topic a `###` sub-section, the first topic too, and start each sub-section with its"
+        " answer. A topic is a separate question of the query. Example: the level of unemployment,"
+        " and the causes of its change. Before the sub-sections, you can give a short answer to the"
+        " whole query that no single sub-section gives. Do not answer one topic there. Write it"
+        " only when it helps the reader. Example: inflation has peaked in two of the three regions"
+        " that the query asks about. When the"
+        " query asks about one topic, start with the most direct answer. Then give the values and"
+        " details behind it. When the answer needs no details, give only the answer."
+        " When the sources give no exact answer, give here the nearest answer that they give."
         " Do not give context here. Example: when the user asks for a forecast, the baseline"
         " forecast is the answer. When the user asks for scenarios, the scenario values are the"
         " answer.",
@@ -819,8 +823,7 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
         " one clause how each item bears on the answer."
         " Do not give the answer here. Example: when the user asks only for a forecast, the"
         " scenario values are context. When the user asks only for scenarios, the baseline"
-        " forecast is context."
-        " When the findings hold no such context, say so in one sentence.",
+        " forecast is context.",
     ),
 ]
 

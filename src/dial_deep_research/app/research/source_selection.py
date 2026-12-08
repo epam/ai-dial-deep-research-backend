@@ -25,9 +25,10 @@ These definitions say what the rules below mean. They are not a rule or a check 
   research review writes is not the approved plan.
 - **Requested fact**: one figure, or one finding in words, that the user asks for in the query or
   in the approved plan. Other statements in a source are not requested facts. When the query or the
-  approved plan asks about a change, the values that show the change are requested facts. They
-  include the value at the start of the change. A requested fact has the parts below. The list is
-  not complete:
+  approved plan asks about a change or a trend, at least two values are requested facts. The first
+  is the value at the start of the change. Example: for the change of the unemployment rate in
+  2024, monthly values for 2024 show it. When the sources give only annual values, the values for
+  2023 and 2024 show it. A requested fact has the parts below. The list is not complete:
   - **Indicator**: what is measured. Examples are "total exports" and "the unemployment rate". A
     growth rate, a share or an index is a different indicator.
   - **Unit**: the currency, or the measure of the same quantity. A scale word, for example million
@@ -144,7 +145,8 @@ These definitions say what the rules below mean. They are not a rule or a check 
   for 2025, the values for 2024 and 2026 are values for other periods.
 - **Asks how a value was revised**: the query or the approved plan asks how the value for one period
   changed from one stated date to another. A query about a trend over several periods does not ask
-  this. It asks for several requested facts, one for each period.
+  this. It asks for several requested facts, one for each period, and for the value at the start of
+  the trend.
 - **Methodology**: the information that a source gives about how it got a figure or an analysis.
   Examples are definitions, basis, coverage, sample, adjustments and calculation method.
 - **Qualifying context**: what a source states about how it got a value and under which conditions
@@ -272,9 +274,6 @@ sources that can disagree, because such a search has no end.""",
 - Give all current values for a requested fact. They can come from different sources and can
   disagree. Example: a dataset and a publication both give the 2025 value. Give the two values,
   each with its own citation.
-- Cite each value. The citation identifies its source, so do not name the source in the text.
-  Exceptions: when one sentence or phrase gives values from two or more sources, name the source of
-  each value, so that the reader can tell which value comes from which source.
 - When two values are measured differently, give the qualifying context of each value next to
   it. Example: "on the national definition" and "on the ILO definition".
 - Give a cause for a difference only when a source says that this cause explains the difference
@@ -361,11 +360,12 @@ gives a finding in words.
   whether the series exists. This also covers a code that a sample does not list.
 - Do not use a data query to find a series. A data query returns the data points of every series
   that it finds, and a broad query can find many series.
-- Query the matching series for the requested period. When several matching series differ only
-  in parts that the query and the approved plan do not name, such as the unit, the frequency or
-  the basis, query only the ones that are most appropriate for the query. Example: for GDP with no
-  currency named, query the GDP series in one currency, not in every currency that the dataset
-  gives.
+- Query the matching series for the requested period. For a change or a trend, the requested
+  period includes the period at its start. Example: for the trend of an annual series in 2024,
+  query 2023 and 2024. When several matching series differ only in parts that the query and the
+  approved plan do not name, such as the unit, the frequency or the basis, query only the ones
+  that are most appropriate for the query. Example: for GDP with no currency named, query the GDP
+  series in one currency, not in every currency that the dataset gives.
 - Query the dataset also when a publication gives a value. Do this also when the query or the
   approved plan names a source that is not this
   dataset, for example "according to the World Economic Outlook". Exception: the user explicitly
@@ -381,6 +381,8 @@ These are gaps, unless the user explicitly limits research to other sources:
   query for its series;
 - a requested fact with a matching series, where research queried no matching series for the
   requested period;
+- a change or a trend with a matching series, where research queried the series without the
+  period at its start. A value from another source does not close this gap;
 - a requested fact with no matching series, where research did not check with availability queries
   what a dataset that has the indicator gives for each part that differs.
 
@@ -390,15 +392,16 @@ a data query of a near-match series.""",
     QualityRule(
         name="Other periods and earlier values only when asked",
         research_agent=f"""\
-Get each value that the query or the approved plan asks for. When the query or
-the approved plan asks how a value was revised, get each earlier value in the date range that it
-gives. Do not get an earlier value, or a value for another period, that the query or the approved
-plan does not ask for. This limit does not apply to a near match that the rule
-"{_NEAREST_MATCHES}" requires or allows.""",
+Get each value that the query or the approved plan asks for. For a change or a trend, this
+includes the value at its start. When the query or the approved plan asks how a value was
+revised, get each earlier value in the date range that it gives. Do not get an earlier value, or
+a value for another period, that the query or the approved plan does not ask for. This limit
+does not apply to a near match that the rule "{_NEAREST_MATCHES}" requires or allows.""",
         research_review=f"""\
 A value that the query or the approved plan asks for, and that is not in the
-findings, is a gap until research makes a reasonable attempt (the rule "{_MISSING_EVIDENCE}"). An earlier value, or a value for another period, that the query or the approved plan
-does not ask for is never a gap.""",
+findings, is a gap until research makes a reasonable attempt (the rule "{_MISSING_EVIDENCE}").
+This includes the value at the start of a change or a trend. An earlier value, or a value for
+another period, that the query or the approved plan does not ask for is never a gap.""",
     ),
     QualityRule(
         name=_SUPPORTING_CONTEXT,
@@ -455,13 +458,18 @@ until research makes a reasonable attempt (the rule "{_MISSING_EVIDENCE}").""",
         report_writer="""\
 - Give the described period of each value. This applies also to a finding in words about a period.
   Without its period, a finding in words about an earlier period reads as current.
-- The citation popup of each source shows its stated date. So do not write the stated date in a
-  sentence, unless the answer needs it. Example: the query or the approved plan asks how a value
-  was revised.
-- When you write a stated date, take it only from the metadata of the source: the
-  publication date of a publication in the findings, or the last update of a dataset in the
-  findings or the data sources. Never take a
-  date from the page text or a page image, and never infer one.
+- A finding in words with no period of its own describes the time of its source. When that time is
+  earlier than the period that the query asks about, give the year of the source as its period.
+  Example: "In 2021, the publication stated that supply chains were strained [doc 12, page 3]".
+- A value or a statement usually needs no stated date in the text, because its citation shows it.
+  Avoid giving the stated date.
+- Example: write "Inflation is forecast at 2.1% in 2027 [data_query dq_0123abcd45]". Do not write
+  "The dataset, last updated on 15 March 2026, forecasts inflation at 2.1% in 2027
+  [data_query dq_0123abcd45]".
+- When the answer needs a stated date, take it only from the document metadata or the data-source
+  descriptions. Never take it from the page text or a page image, and never infer it. Examples: the
+  query asks how a value was revised; two values for the same requested fact differ, and the dates
+  show which is newer.
 - Example: a dataset and a publication both give a forecast for 2027. Cite the two values, each
   with its own citation, and give the period 2027 in the text.""",
         report_review_blind="""\
@@ -517,6 +525,11 @@ query of a near-match series.""",
   gives the unemployment rate of the United States and Mexico, not of Canada." "The dataset gives
   the unemployment rate for each age group, but not for all ages." "The dataset series of the
   unemployment rate of Canada ends in 2023."
+- In that statement, name only the parts nearest to the requested fact, such as the member
+  countries of a requested region. Do not list the other parts. Example: the query asks about North
+  America. The dataset gives the unemployment rate of 40 countries, but not of North America. Write
+  "The dataset gives the unemployment rate of the United States, Canada and Mexico, not of North
+  America." Do not list the other 37 countries.
 - When an exact match exists for a requested fact, give no near match for it. This applies also
   when the near match agrees with the exact match. Exception: a near match that is supporting
   context (the rule "{_SUPPORTING_CONTEXT}").""",

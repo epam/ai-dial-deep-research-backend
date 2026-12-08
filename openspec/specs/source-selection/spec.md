@@ -252,8 +252,10 @@ The terms SHALL define the following, in this order:
   research review writes is not the approved plan.
 - **Requested fact**: one figure, or one finding in words, that the user asks for in the query or
   in the approved plan. Other statements in a source are not requested facts. When the query or the
-  approved plan asks about a change, the values that show the change are requested facts, the value
-  at the start of the change included. A requested fact has the parts below, and the list is not
+  approved plan asks about a change or a trend, at least two values are requested facts, and the
+  first is the value at the start of the change. For the change of the unemployment rate in 2024,
+  monthly values for 2024 show it; when the sources give only annual values, the values for 2023
+  and 2024 show it. A requested fact has the parts below, and the list is not
   complete:
   - **Indicator**: what is measured. A growth rate, a share or an index is a different indicator.
   - **Unit**: the currency, or the measure of the same quantity. A scale word, such as million, is
@@ -333,7 +335,8 @@ The terms SHALL define the following, in this order:
   and 2026 are values for other periods.
 - **Asks how a value was revised**: the query or the approved plan asks how the value for one
   period changed from one stated date to another. A query about a trend over several periods does
-  not ask this. It asks for one requested fact for each period.
+  not ask this. It asks for one requested fact for each period, and for the value at the start of
+  the trend.
 - **Methodology**: the information that a source gives about how it got a figure or an analysis,
   such as definitions, basis, coverage, sample, adjustments and calculation method.
 - **Qualifying context**: what a source states about how it got a value and under which conditions
@@ -385,8 +388,8 @@ The terms SHALL define the following, in this order:
 #### Scenario: The start value of a change is a requested fact
 
 - **WHEN** the question asks how the euro-area unemployment rate changed in 2025
-- **THEN** the values that show the change SHALL be requested facts, the value at the end of 2024
-  included, and research review SHALL report a missing start value as a gap
+- **THEN** at least two values SHALL be requested facts, the first being the value at the start of
+  the change, and research review SHALL report a missing start value as a gap
 
 ### Requirement: Rule 1 — every requested fact is answered on its own
 
@@ -465,9 +468,6 @@ step the following.
 - **Report writer:**
   - gives all current values for a requested fact, from different sources and disagreeing ones
     included;
-  - cites each value and does not name its source in the text, because the citation identifies the
-    source. When one sentence or phrase gives values from two or more sources, it names the source
-    of each value;
   - when two values are measured differently, gives the qualifying context of each value next to
     it;
   - gives a cause for a difference only when a source says that this cause explains the difference
@@ -537,6 +537,12 @@ step the following.
   ask for a table
 - **THEN** the report SHALL NOT put the two values in one table, as the rule "Tables of one source"
   says
+
+#### Scenario: Source names are decided by the language-and-style rule
+
+- **WHEN** the report writer's prompt is rendered
+- **THEN** this rule's writer part SHALL NOT say when to name a source in the text, and the
+  language-and-style rule "Source names in the text" SHALL say it
 
 ### Requirement: Rule 3 — the latest value is searched for in each kind of source
 
@@ -617,7 +623,10 @@ SHALL tell each step the following.
     lists the codes of each dimension and not which combinations of codes have a series;
   - never uses a data query to find a series, because a broad data query returns the data points
     of every series it finds;
-  - queries the matching series for the requested period, and when several matching series differ
+  - queries the matching series for the requested period; for a change or a trend, the requested
+    period includes the period at its start, such as 2023 and 2024 for the trend of an annual
+    series in 2024;
+  - when several matching series differ
     only in parts that the query and the approved plan do not name, queries only the most
     appropriate ones;
   - queries the dataset also when a publication gives a value, and also when the query or the
@@ -632,6 +641,9 @@ SHALL tell each step the following.
     that a needed code is missing and research made no availability query for its series;
   - a requested fact with a matching series, where research queried no matching series for the
     requested period;
+  - a change or a trend with a matching series, where research queried the series without the
+    period at its start; a value from another source, such as a publication, does not close this
+    gap, so that the start value and the later values of the change come from one series;
   - a requested fact with no matching series, where research did not check with availability
     queries what a dataset that has the indicator gives for each part that differs.
 
@@ -661,18 +673,26 @@ value is specified in rule 2, and how it gives what a near-match series offers i
 - **THEN** research SHALL check with availability queries what the dataset gives, and research
   review SHALL NOT ask for a data query of an age-group series
 
+#### Scenario: The start period of a trend is queried from the series
+
+- **WHEN** the query asks how the `IMF:WEO` unemployment rate of a country changed in 2025, research
+  queried the series for 2025 only, and a publication gives a value for 2024
+- **THEN** research review SHALL report a gap asking for a query of the series that includes 2024
+
 ### Requirement: Rule 5 — other periods and earlier values are given only when asked for
 
 The rule SHALL be named "Other periods and earlier values only when asked", and its parts SHALL
 tell each step the following.
 
-- **Research agent:** gets each value that the query or the approved plan asks for. When the query
+- **Research agent:** gets each value that the query or the approved plan asks for, which for a
+  change or a trend includes the value at its start. When the query
   or the approved plan asks how a value was revised, it gets each earlier value in the date range
   that it gives. It does not get an earlier value, or a value for another period, that the query or
   the approved plan does not ask for. This limit does not apply to a near match that rule 9
   requires or allows.
 - **Research review:** a value that the query or the approved plan asks for, and that is not in the
-  findings, is a gap until research makes a reasonable attempt. An earlier value, or a value for
+  findings, is a gap until research makes a reasonable attempt. This includes the value at the
+  start of a change or a trend. An earlier value, or a value for
   another period, that the query or the approved plan does not ask for is never a gap.
 
 The rule has no writer part and no report-review part. The report gives a value for another period
@@ -803,14 +823,15 @@ following.
 - **Report writer:**
   - gives the described period of each value, also of a finding in words about a period, because
     without its period a finding in words about an earlier period reads as current;
-  - does not write the stated date in a sentence, because the citation of each source shows it,
-    unless the answer needs it, such as when the query or the approved plan asks how a value was
-    revised. The rule "Tables of one source" has the title of a table give the stated date of its
-    source;
-  - when it writes a stated date, takes it only from the metadata of the source: the
-    publication date of a publication in the findings, or the last update of a dataset in the
-    findings or the data sources. It never takes a date from the page text or a page image, and
-    never infers one.
+  - gives, for a finding in words with no period of its own, the year of its source as its period,
+    when that time is earlier than the period that the query asks about, such as "In 2021, the
+    publication stated that supply chains were strained";
+  - avoids giving the stated date of a value or a statement in the text, because its citation
+    shows it. The prompt shows a right example without the date and a wrong one with it;
+  - gives a stated date only when the answer needs it. Two examples: the query asks how a value was
+    revised; two values for the same requested fact differ, and the dates show which is newer;
+  - when it gives a stated date, takes it only from the document metadata or the data-source
+    descriptions. It never takes a date from the page text or a page image, and never infers one.
 - **Report review:** a value without its described period is a violation, also a finding in words
   about a period. Report review never asks for the stated date of a value, because its citation
   shows it. The term "Described period" says that a year column or a row label of a table gives the
@@ -832,6 +853,19 @@ following.
   draft for a question about 2026 says "the publication reports that household spending slowed"
 - **THEN** report review SHALL report a violation asking for the described period, and the report
   SHALL say that the finding is about the first half of 2024
+
+#### Scenario: An older finding in words keeps the year of its source
+
+- **WHEN** a publication of 2021 says that supply chains are strained, gives no period for it, and
+  the query asks about 2026
+- **THEN** the writer's part SHALL have asked for the year of the source as the period of the
+  finding, such as "In 2021, the publication stated that supply chains were strained"
+
+#### Scenario: A sentence without the dataset's last update
+
+- **WHEN** a dataset gives a forecast of inflation for 2027
+- **THEN** the writer's part SHALL have asked for a sentence such as "Inflation is forecast at 2.1%
+  in 2027", with its citation and without the dataset's last update
 
 #### Scenario: A written stated date comes from the metadata
 
@@ -876,7 +910,9 @@ step the following.
   - gives the other near matches in the findings only when none of these nearest matches exists;
   - says how each near match differs from the requested fact;
   - gives no value of a near-match series of a dataset, and instead says what the dataset gives for
-    each part that differs, with the dataset cited;
+    each part that differs, with the dataset cited. That statement names only the parts nearest to
+    the requested fact, such as the member countries of a requested region, and does not list the
+    other parts;
   - when an exact match exists for a requested fact, gives no near match for it, also when the near
     match agrees with the exact match, unless the near match is supporting context (rule 6).
 - **Report review:**
@@ -918,6 +954,13 @@ step the following.
   a second answer, the rate for Germany
 - **THEN** report review SHALL report a violation, and SHALL NOT report one when the draft gives
   the rate for Germany as context, not as an answer
+
+#### Scenario: A near-match statement names only the nearest parts
+
+- **WHEN** the query asks for the unemployment rate of North America, and a dataset gives it for 40
+  countries but not for North America
+- **THEN** the report SHALL say that the dataset gives the rate of the United States, Canada and
+  Mexico, not of North America, and SHALL NOT list the other 37 countries
 
 ### Requirement: Rule 10 — missing evidence is stated only for what the user asked for
 

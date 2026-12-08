@@ -137,10 +137,6 @@ dataset's name. The report SHALL cite a value from a dataset only by the data qu
 - **Report writer:**
   - Refers to a dataset by its name, such as "World Economic Outlook", not by its id, such as
     `IMF:WEO(1.0.0)`. A dataset id appears only inside a citation marker.
-  - Names a dataset in the text only when the reader needs its name. Two examples: the query asks
-    which datasets cover a topic; or one sentence gives values from two or more sources, so the
-    source-selection rule "Every current value, with its own source" asks for the source of each
-    value. In other cases, the writer writes "the dataset" and lets the citation identify it.
   - Cites a value from a dataset only with the `[data_query <id>]` marker of its query. The pill of
     that marker names the dataset. The writer adds no `[dataset <urn>]` marker to the same
     statement.
@@ -171,10 +167,9 @@ dataset's name. The report SHALL cite a value from a dataset only by the data qu
 
 #### Scenario: A marker is not the subject of a sentence
 
-- **WHEN** a draft writes "[dataset IMF:WEO(1.0.0)] reports inflation in the United States at 2%
-  [data_query dq_0123abcd45]"
-- **THEN** the writer's part SHALL have asked for "The World Economic Outlook dataset reports
-  inflation in the United States at 2% [data_query dq_0123abcd45]"
+- **WHEN** a draft writes "[dataset IMF:WEO(1.0.0)] gives the inflation rate of 190 countries"
+- **THEN** the writer's part SHALL have asked for "The World Economic Outlook dataset gives the
+  inflation rate of 190 countries [dataset IMF:WEO(1.0.0)]"
 
 #### Scenario: A dataset's last update cites the dataset
 
@@ -186,3 +181,48 @@ dataset's name. The report SHALL cite a value from a dataset only by the data qu
 
 - **WHEN** the grounded review's instructions are rendered
 - **THEN** they SHALL NOT carry the rule "Datasets by name, cited once"
+
+### Requirement: Rule 5 — sources are named in the text only when the reader needs it
+
+The rule is named "Source names in the text". It SHALL have a report-writer part and a blind-review
+part. Each citation shows the reader the source, its name and its stated date, so a sentence
+usually needs no source name.
+
+- **Report writer:**
+  - Avoids naming the source of a value or a statement when its citation is enough. The prompt
+    shows a right example without the source name and a wrong one with it.
+  - Names a source when the reader needs it. Two examples: two values for the same requested fact
+    differ, and the writer names a publication by its kind and its stated date and a dataset by its
+    name; the query asks which sources cover a topic.
+  - Names a source by the name in the document metadata or the data-source descriptions, never by
+    an id, such as a dataset id or a document id.
+- **Blind review:** these are violations: a source named by an id, such as a dataset id or a
+  document id; two values for the same requested fact that differ, where the reader cannot tell
+  which source gives which value. No check reports a source name as unnecessary, so that no review
+  asks to remove a name that the reader needs.
+
+#### Scenario: A value with its citation and no source name
+
+- **WHEN** a dataset gives the unemployment rate forecast for 2026
+- **THEN** the writer's part SHALL have asked for "The unemployment rate is forecast at 5.1% in
+  2026" with its citation, not "The World Economic Outlook dataset forecasts the unemployment rate
+  at 5.1% in 2026"
+
+#### Scenario: Two differing values name their sources
+
+- **WHEN** a publication of 1 June 2025 forecasts growth of 2.1% for a year, and the World Economic
+  Outlook dataset forecasts 2.4% for the same year
+- **THEN** the writer's part SHALL have asked to name each source: "A publication of 1 June 2025
+  forecasts growth of 2.1%" and "The World Economic Outlook dataset forecasts 2.4%", each with its
+  citation
+
+#### Scenario: A source named by its id is sent back
+
+- **WHEN** a draft writes "IMF:WEO(1.0.0) forecasts growth of 2.4%"
+- **THEN** the blind review SHALL report a violation
+
+#### Scenario: The rule reaches only the writer and the blind review
+
+- **WHEN** the prompts of a research turn are rendered
+- **THEN** the writer and the blind review SHALL carry the rule "Source names in the text", and the
+  grounded review and the research steps SHALL NOT
