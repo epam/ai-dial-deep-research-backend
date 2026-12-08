@@ -361,7 +361,7 @@ be written as what happened.
 
 - **Report writer:**
   - Names a forecast as a forecast. When its source labels it, the writer uses the source's own
-    word, such as "the publication forecasts" or "projects".
+    word, such as "is forecast" or "is projected".
   - When a source labels a value as observed or as a forecast, the writer uses that label. A label
     is an explicit word, such as "actual", "historical", "forecast" or "projection", or an
     observation status of a dataset value that says that the value is observed or a forecast. The
@@ -369,7 +369,8 @@ be written as what happened.
   - For a value that its source does not label, the date test decides. The value is a forecast
     when its period ends on or after the stated date of its source. When neither the findings nor
     the data sources give a stated date for the source, today's date takes its place. A dataset's
-    stated date is its last update, as the source-selection terms define it.
+    stated date is its last update, as the source-selection terms define it. The date test decides
+    how the writer names a value; the writer does not write the test or its dates in the report.
   - Writes a forecast so that it reads as a forecast, such as "the forecast for 2030", "is
     expected to grow by 3% in 2030" or "the publication expected growth of 3% in 2025". It never
     writes a forecast as what happened, such as "grew by 3% in 2030".
@@ -398,6 +399,12 @@ because the label and the stated date of a value show only in the findings.
 - **WHEN** a dataset was last updated on 2026-06-15, and its value for 2026 carries an observation
   status that says that the value is observed
 - **THEN** the writer SHALL state the value as observed, and the grounded review SHALL NOT report it
+
+#### Scenario: The date test is not written in the report
+
+- **WHEN** a dataset was last updated on 2026-06-15 and gives an unlabelled value for 2026
+- **THEN** the writer SHALL name the value as a forecast, and SHALL NOT write that the period ends
+  after the dataset's last update
 
 #### Scenario: The word "estimate" is not a label
 

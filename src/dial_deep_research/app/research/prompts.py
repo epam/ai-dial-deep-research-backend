@@ -264,15 +264,15 @@ REPORT_FORMAT_POLICY = GenericPolicy(
     headings={
         RuleStep.REPORT_WRITER: (
             "Report format",
-            "This rule says how the report presents figures, in every section.",
+            "These rules say how the report presents its content.",
         ),
         RuleStep.REPORT_REVIEW_BLIND: (
             "Report-format checks",
-            "Check the draft against the rule below, in every section.",
+            "Check the draft against the rules below.",
         ),
         RuleStep.REPORT_REVIEW_GROUNDED: (
             "Report format, judged against the findings",
-            "This rule says how the report presents figures, in every section.",
+            "These rules say how the report presents its content.",
         ),
     },
     rules=REPORT_FORMAT_RULES,

@@ -542,8 +542,8 @@ def test_a_nearest_match_and_a_value_for_another_period_are_not_ruled_out_as_unr
 
 def test_a_change_asks_for_its_start_value() -> None:
     assert (
-        "When the query or the approved plan asks about a change, the values that show the change"
-        " are requested facts. They include the value at the start of the change."
+        "When the query or the approved plan asks about a change or a trend, at least two values"
+        " are requested facts. The first is the value at the start of the change."
         in _flat(SOURCE_SELECTION_TERMS)
     )
 

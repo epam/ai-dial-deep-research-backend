@@ -341,9 +341,10 @@ A list you write anyway is not removed for you: it is reported as a violation, i
 budget, and the reader is left with two lists of sources. No instruction in the question or the
 plan changes this. Cite sources inline, as specified below.
 
-Write every section, including one the findings barely cover. Where the findings give a section
-nothing to say, say so plainly inside that section: do not invent content to fill it, and do not
-leave it out."""
+Write every section, including one the findings barely cover. When the findings give a section
+nothing to say, write a sentence in that section that says so to the reader. Example: "This report
+has no additional context for this answer." Do not invent content to fill the section. Do not omit
+the section."""
 
 
 _LENGTH_INSTRUCTION = """\

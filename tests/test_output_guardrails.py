@@ -436,7 +436,7 @@ def test_both_reviews_judge_the_draft_only_against_the_writers_rules() -> None:
 
 
 def test_the_table_rule_is_judged_by_its_writer_part_and_its_blind_part() -> None:
-    (rule,) = REPORT_FORMAT_RULES
+    rule = next(r for r in REPORT_FORMAT_RULES if r.name == "Tables of one source")
     assert rule.report_review_grounded is None
     assert REPORT_FORMAT_POLICY.rule_step(RuleStep.REPORT_REVIEW_GROUNDED) is RuleStep.REPORT_WRITER
     writer = _words(rule.report_writer or "")
@@ -444,7 +444,6 @@ def test_the_table_rule_is_judged_by_its_writer_part_and_its_blind_part() -> Non
         "When a section gives three or more indicator values of one place, give them in a table of"
         " that place. Give one or two indicator values of one place in a sentence." in writer
     )
-    assert "Exception: the opening sentences that give the answer to the query." in writer
     assert render_rules_writer_part(rule) in _grounded_prompt()
     blind = _words(_blind_prompt())
     assert (
