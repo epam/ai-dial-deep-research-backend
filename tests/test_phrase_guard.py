@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from dial_deep_research.app import phrase_guard as guard_module
 from dial_deep_research.app.phrase_guard import (
     GuardSources,
+    GuardTarget,
     PhraseGuard,
     SourceText,
 )
@@ -22,6 +23,7 @@ pytestmark = pytest.mark.asyncio
 _RULE = QualityRule(
     name="Unemployment wording",
     report_writer='Write "unemployment rate" wherever you would write "jobless rate".',
+    preparation_agent='In the query and the plan, write "unemployment rate" for "jobless rate".',
     forbidden_phrases=["jobless rate"],
     allowed_names=["Jobless rate index"],
 )
@@ -34,11 +36,12 @@ def _guard(
     responder: object = _FIX,
     *,
     rules: tuple[QualityRule, ...] = (_RULE,),
+    target: GuardTarget = GuardTarget.REPORT,
     fail: Exception | None = None,
 ) -> tuple[PhraseGuard, FakeGuardModel]:
     model = FakeGuardModel(responder, fail=fail)  # type: ignore[arg-type]
     monkeypatch.setattr(guard_module, "get_chat_model", lambda model_config: model)
-    return PhraseGuard(rules=rules), model
+    return PhraseGuard(rules=rules, target=target), model
 
 
 async def _check(guard: PhraseGuard, text: str, sources: GuardSources | None = None) -> str:
@@ -237,6 +240,45 @@ async def test_the_model_gets_the_rule_and_each_parts_context(
     assert '[doc 3, page 2]: the publication "Market Outlook 2025"' in message
     assert "From a result of the tool search_documents" in message
     assert "expect the jobless rate to fall" in message
+
+
+async def test_the_query_and_plan_guard_follows_the_preparation_part(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard, model = _guard(monkeypatch, target=GuardTarget.QUERY_AND_PLAN)
+
+    await _check(guard, "Find the jobless rate.")
+
+    [(system, _)] = model.messages
+    assert _RULE.preparation_agent is not None
+    assert _RULE.preparation_agent in system[1]
+    assert _RULE.report_writer not in system[1]
+    assert "a research query and a research plan" in system[1]
+
+
+async def test_the_report_guard_follows_the_writer_part(monkeypatch: pytest.MonkeyPatch) -> None:
+    guard, model = _guard(monkeypatch)
+
+    await _check(guard, "The jobless rate rose.")
+
+    [(system, _)] = model.messages
+    assert _RULE.report_writer in system[1]
+    assert _RULE.preparation_agent not in system[1]
+    assert "a research report" in system[1]
+
+
+async def test_a_rule_with_a_writer_part_only_instructs_the_query_and_plan_guard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rule = QualityRule(
+        name="Wording", report_writer="Write the unemployment rate.", forbidden_phrases=["jobless"]
+    )
+    guard, model = _guard(monkeypatch, rules=(rule,), target=GuardTarget.QUERY_AND_PLAN)
+
+    await _check(guard, "Find the jobless figures.")
+
+    system, _ = model.messages[0]
+    assert "Write the unemployment rate." in system[1]
 
 
 async def test_a_long_source_value_is_not_a_name_the_sources_give(
@@ -613,7 +655,7 @@ def test_allowed_names_without_phrases_are_rejected() -> None:
 
 
 def test_phrases_without_a_part_that_says_what_to_write_are_rejected() -> None:
-    with pytest.raises(ValidationError, match="without report_writer"):
+    with pytest.raises(ValidationError, match="without report_writer or preparation_agent"):
         QualityRule(
             name="Wording", report_review_blind="Check it.", forbidden_phrases=["jobless rate"]
         )

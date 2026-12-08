@@ -256,6 +256,7 @@ def render_preparation_agent(ctx: Context) -> CallRender:
                 agent_name=ctx.properties.prompts.agent_name,
                 today_date=ctx.values.today,
                 data_sources=ctx.data_sources,
+                client_rules=ctx.properties.prompts.client_rules,
             ),
         )
     ]

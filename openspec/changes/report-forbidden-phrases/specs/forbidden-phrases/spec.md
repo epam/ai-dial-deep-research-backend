@@ -2,8 +2,9 @@
 
 ## Purpose
 
-Keep the phrases a channel's client rules forbid out of the report Deep Research delivers, while
-a phrase that names a source stays as the source writes it.
+Keep the phrases a channel's client rules forbid out of the text Deep Research shows its user —
+the delivered report, the research query and the research plan — while a phrase that names a
+source stays as the source writes it.
 
 ## ADDED Requirements
 
@@ -27,24 +28,39 @@ revision. The research record's drafts SHALL stay as the writer wrote them.
 - **WHEN** a revision call fails and the loop delivers the previous draft, which uses the phrase
 - **THEN** the delivered report SHALL carry the checked text of that draft
 
+### Requirement: The guard checks the recorded query and plan
+
+On such a channel, `update_query` SHALL record the checked query, and its clarity check SHALL judge
+the checked query. `update_plan` SHALL record the checked steps, and its returned block SHALL show
+them, so the plan the agent presents verbatim is the checked plan. The steps of one `update_plan`
+call SHALL be checked together. The query and the plan SHALL use the channel's term also when the
+user wrote the phrase.
+
+#### Scenario: The recorded plan is the checked plan
+
+- **WHEN** the user asks about the jobless rate and the agent calls `update_plan` with the step
+  "Retrieve the jobless rate for 2024."
+- **THEN** the recorded plan and the returned block SHALL carry "Retrieve the unemployment rate
+  for 2024."
+
+#### Scenario: A plan step that names a source
+
+- **WHEN** the rule's `allowed_names` hold "Jobless rate index" and the agent calls `update_plan`
+  with the step "Retrieve the Jobless rate index for 2024."
+- **THEN** the recorded plan SHALL carry the step as given, with no guard call
+
 ### Requirement: What the guard does not check
 
-The guard SHALL NOT check the research query, the research plan or the preparation agent's
-messages: the plan keeps the user's wording, and research searches the sources under the words
-they use. It SHALL NOT check the research agent's tool calls or the research reviews. It SHALL NOT
+The guard SHALL NOT check the preparation agent's own messages, which the client rule's
+`preparation_agent` part alone governs. It SHALL NOT check the research agent's tool calls or the
+research reviews, since research must search the sources under the words they use. It SHALL NOT
 run inside the report loop: the reviews alone judge a draft under review. A channel whose client
 rules forbid no phrase SHALL get no check and no model call.
-
-#### Scenario: The plan keeps the user's wording
-
-- **WHEN** a channel forbids "jobless rate" and the agent calls `update_plan` with the step
-  "Retrieve the jobless rate for 2024."
-- **THEN** the recorded plan SHALL carry the step as given, with no guard call
 
 #### Scenario: A channel without forbidden phrases
 
 - **WHEN** no client rule of a channel forbids a phrase
-- **THEN** the report SHALL reach the user with no guard call
+- **THEN** the report, the query and the plan SHALL reach the user with no guard call
 
 ### Requirement: How a forbidden phrase is found
 
@@ -98,8 +114,8 @@ run in parallel.
 ### Requirement: Known source names keep a phrase without a call
 
 The known source names SHALL be the `allowed_names` of every client rule, and the names the turn
-knows that hold a phrase: the catalogue's dataset names and the titles of the documents the
-report cites. A use inside a known source name, written in the name's own case, SHALL keep
+knows that hold a phrase: the catalogue's dataset names and, for the report, the titles of the
+documents it cites. A use inside a known source name, written in the name's own case, SHALL keep
 the phrase without a call. A known name SHALL keep the phrase of every rule, not only the phrase of
 the rule that lists it.
 
@@ -116,16 +132,27 @@ the rule that lists it.
 
 ### Requirement: The guard call's system message
 
-Each call SHALL go to `gpt-5.6-luna`, with no reasoning. Its system message SHALL say that the
-text is a research report, and carry each client rule that forbids a phrase, under its name, with
-its phrases and its `report_writer` part, which says what to write instead. It SHALL say that a
-rewording keeps every number, citation marker and Markdown mark.
+Each call SHALL go to `gpt-5.6-luna`, with no reasoning. Its system message SHALL say what the text
+is, a research report or a research query and plan, and carry each client rule that forbids a
+phrase, under its name, with its phrases and the part that says what to write instead. It SHALL say
+that a rewording keeps every number, citation marker and Markdown mark.
 
-#### Scenario: The rule's writer part
+#### Scenario: The rule's part for the report
 
-- **WHEN** a rule forbids "jobless rate" and its `report_writer` part says to write "unemployment
-  rate"
-- **THEN** the call's system message SHALL carry that part under the rule's name
+- **WHEN** a rule sets both `report_writer` and `preparation_agent`
+- **THEN** the report's call SHALL carry the `report_writer` part, and the query and plan's call
+  SHALL carry the `preparation_agent` part
+
+### Requirement: The part that says what to write instead
+
+For the report, the call SHALL carry the rule's `report_writer` part, or its `preparation_agent`
+part when the rule has no writer part. For the query and the plan, it SHALL carry the rule's
+`preparation_agent` part, or its `report_writer` part when the rule has no preparation part.
+
+#### Scenario: A rule with a writer part only
+
+- **WHEN** a rule forbids "jobless rate" and sets only `report_writer`
+- **THEN** the query and plan's call SHALL carry the `report_writer` part
 
 ### Requirement: The system message says where a phrase stays
 
@@ -169,8 +196,9 @@ at most 12 words, that holds a phrase. The excerpts SHALL be those sharing most 
 
 ### Requirement: The guard call's sources and output
 
-The sources SHALL be the data-sources string and each successful tool result of the research
-transcript. The call SHALL NOT receive the rest of the text, the conversation, any other part of
+The sources SHALL be, for the report, the data-sources string and each successful tool result of
+the research transcript, and for the query and the plan, the data-sources string. The call SHALL
+NOT receive the rest of the text, the conversation, any other part of
 the research or any image. It SHALL return, per part: its number, its source names that hold a
 phrase, an action (`keep` or `reword`), and for `reword` the whole part reworded.
 
@@ -273,8 +301,8 @@ fails again, or that a failed call left, SHALL be delivered as written and count
 
 ### Requirement: The guard never fails a turn
 
-A failed guard call SHALL leave its parts as written, and the delivery SHALL go on. A failure of
-the report's check as a whole SHALL deliver the settled draft as the loop
+A failed guard call SHALL leave its parts as written, and the report, the query or the plan SHALL
+go on. A failure of the report's check as a whole SHALL deliver the settled draft as the loop
 settled it and log one WARNING naming the step. No stage SHALL be shown for the check.
 
 #### Scenario: A failed call
@@ -295,9 +323,9 @@ wording.
 
 ### Requirement: The guard's log records
 
-Each check that finds a part with a phrase SHALL log one INFO record with the counts of parts,
-kept, reworded and unresolved parts, the calls, the duration and the token usage. A check that
-leaves an unresolved part SHALL log one WARNING with the unresolved count and the failed call's
+Each check that finds a part with a phrase SHALL log one INFO record with the target, the counts of
+parts, kept, reworded and unresolved parts, the calls, the duration and the token usage. A check that
+leaves an unresolved part SHALL log one WARNING with the target, the unresolved count and the failed call's
 exception kind. No record SHALL carry a part's text, a name, a title or any source text (see
 **logging-policy**).
 

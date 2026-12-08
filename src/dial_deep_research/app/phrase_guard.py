@@ -1,4 +1,5 @@
-"""Keeping a client rule's forbidden phrases out of the report Deep Research delivers.
+"""Keeping a client rule's forbidden phrases out of the text Deep Research shows its user: the
+report it delivers, and the research query and the plan it records.
 
 Code finds every use of a phrase, a small model rewords only the parts of the text that use one,
 and code checks each answer. The rest of the text never reaches the model.
@@ -30,6 +31,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -66,6 +68,13 @@ _EXCERPT_MARGIN = 160
 # Uses read per source text and in all, so that a long transcript costs a bounded search.
 _EXCERPTS_PER_SOURCE = 20
 _EXCERPTS_IN_ALL = 300
+
+
+class GuardTarget(StrEnum):
+    """The text a guard checks. The value names it in log records."""
+
+    REPORT = "report"
+    QUERY_AND_PLAN = "query and plan"
 
 
 # How the model is told where the data-sources string came from.
@@ -133,8 +142,8 @@ class PartsAnswer(BaseModel):
 
 
 _SYSTEM = """\
-You check the wording of parts of a research report. Each part uses a phrase that a client rule
-forbids. For each part, you keep the part or you reword it.
+You check the wording of parts of {target}. Each part uses a phrase that a client rule forbids.
+For each part, you keep the part or you reword it.
 
 <client_rules>
 {rules}
@@ -171,6 +180,11 @@ Use this context to decide if a phrase is in a source name.
 When the message has a "known_source_names" list, it names sources that hold a forbidden phrase.
 The list can be incomplete."""
 
+_TARGET_WORDS = {
+    GuardTarget.REPORT: "a research report",
+    GuardTarget.QUERY_AND_PLAN: "a research query and a research plan",
+}
+
 
 @dataclass(frozen=True)
 class _Part:
@@ -206,11 +220,12 @@ class _Batch:
 
 
 class PhraseGuard:
-    """Checks report texts for the forbidden phrases of `rules`, and rewords the parts that use
-    one. Parts with the same text are asked about once and get the same wording."""
+    """Checks the texts of `target` for the forbidden phrases of `rules`, and rewords the parts
+    that use one. Parts with the same text are asked about once and get the same wording."""
 
-    def __init__(self, *, rules: Sequence[QualityRule]) -> None:
+    def __init__(self, *, rules: Sequence[QualityRule], target: GuardTarget) -> None:
         self._rules = tuple(rule for rule in rules if rule.forbidden_phrases)
+        self._target = target
         self._patterns = [
             phrase_pattern(phrase, ignore_case=True)
             for rule in self._rules
@@ -346,7 +361,10 @@ class PhraseGuard:
                         raise answer
                     result.error = type(answer).__name__
                     logger.warning(
-                        "Phrase guard call failed: parts=%d error=%s", len(batch), result.error
+                        "Phrase guard call failed: target=%s parts=%d error=%s",
+                        self._target.value,
+                        len(batch),
+                        result.error,
                     )
                     for part in batch:
                         result.settled[part.text] = _Settled(status="unresolved", text=part.text)
@@ -410,11 +428,10 @@ class PhraseGuard:
     def _render_system(self) -> str:
         blocks = []
         for rule in self._rules:
+            instruction = _instruction(rule, target=self._target)
             phrases = ", ".join(f'"{phrase}"' for phrase in rule.forbidden_phrases)
-            blocks.append(
-                f"### {rule.name}\n\nForbidden phrases: {phrases}\n\n{_instruction(rule)}"
-            )
-        return _SYSTEM.format(rules="\n\n".join(blocks))
+            blocks.append(f"### {rule.name}\n\nForbidden phrases: {phrases}\n\n{instruction}")
+        return _SYSTEM.format(target=_TARGET_WORDS[self._target], rules="\n\n".join(blocks))
 
     def _verify(
         self,
@@ -506,8 +523,9 @@ class PhraseGuard:
     ) -> None:
         tokens = _sum_usage(usage)
         logger.info(
-            "Phrase guard checked: parts=%d kept=%d reworded=%d unresolved=%d calls=%d"
+            "Phrase guard checked: target=%s parts=%d kept=%d reworded=%d unresolved=%d calls=%d"
             " duration=%.1fs tokens=%s",
+            self._target.value,
             outcome.parts,
             outcome.kept,
             outcome.reworded,
@@ -518,19 +536,25 @@ class PhraseGuard:
         )
         if outcome.unresolved:
             logger.warning(
-                "Phrase guard left forbidden phrases: unresolved=%d error=%s",
+                "Phrase guard left forbidden phrases: target=%s unresolved=%d error=%s",
+                self._target.value,
                 outcome.unresolved,
                 outcome.error,
             )
 
 
-def _instruction(rule: QualityRule) -> str:
-    """The rule's writer part, which says what to write instead of a forbidden phrase."""
-    if rule.report_writer is None:
-        raise ValueError(
-            f"quality rule {rule.name!r} forbids phrases but says nothing to write instead"
-        )
-    return rule.report_writer
+def _instruction(rule: QualityRule, *, target: GuardTarget) -> str:
+    """The rule's part that says what to write instead, for the guarded text."""
+    if target is GuardTarget.QUERY_AND_PLAN:
+        preferred = (rule.preparation_agent, rule.report_writer)
+    else:
+        preferred = (rule.report_writer, rule.preparation_agent)
+    for instruction in preferred:
+        if instruction is not None:
+            return instruction
+    raise ValueError(
+        f"quality rule {rule.name!r} forbids phrases but says nothing to write instead"
+    )
 
 
 # ---------------------------------------------------------------------------------------------

@@ -8,7 +8,9 @@ The report node SHALL be an LLM call (with no tools) that writes the report from
 query, the iteration plans, and the accumulated tool messages, following the citation rules
 below and the composition rules of the **report-composition** capability. The same node writes
 the first draft and each subsequent revision; on a revision it SHALL also receive the review's
-instructions and the draft they refer to.
+instructions and the draft they refer to. Before the first draft it SHALL ask the added-scope call
+what the approved plan asks for beyond the query (see "The report node asks once what the approved
+plan adds beyond the query").
 
 Citations SHALL use inline `[doc <id>, page <ix>]` for document-sourced facts,
 `[data_query <id>]` for facts drawn from a data query, and `[dataset <urn>]` for statements about a
@@ -64,10 +66,9 @@ from the shape of a marker which values belong in it, and a writer that puts a d
 name where its URN belongs, or omits a page from a document citation, produces a citation that
 parses into nothing and silently loses its pill.
 
-**Every fact SHALL be cited inline, with two exceptions.** The instructions SHALL name both: a cell
-of a table that holds values from one source and cites that source in its title, and a cell of a
-table that combines sources, as the source-selection rule "Every current value, with its own
-source" says. The instructions SHALL also say that the report carries no footnotes and no numbered
+**Every fact SHALL be cited inline, except a cell of a table.** The instructions SHALL say that the
+report-format rule "Tables of one source" says how a table cites its values (see
+**report-composition**). The instructions SHALL also say that the report carries no footnotes and no numbered
 references, such as `[1]`, and that a single figure carries one citation. A list of several
 brackets is for a statement that draws on several sources.
 
@@ -196,12 +197,12 @@ that row's name exactly as it loses the source's inline citations.
   the turn produced that statement
 - **THEN** the writer's instructions SHALL allow citing it as `[dataset IMF:WEO(1.0.0)]`
 
-#### Scenario: A one-source table cites its source in its title
+#### Scenario: A table cites its values as the table rule says
 
 - **WHEN** the report writer's citation instructions are read
-- **THEN** they SHALL exempt from the inline citation a cell of a table that holds values from one
-  source and cites that source in its title, SHALL forbid footnotes and numbered references, and
-  SHALL say that a single figure carries one citation
+- **THEN** they SHALL say that the rule "Tables of one source" says how a table cites its values,
+  SHALL forbid footnotes and numbered references, and SHALL say that a single figure carries one
+  citation
 
 #### Scenario: A candidate dataset's query is never cited
 

@@ -9,10 +9,14 @@ render the agent's and the query check's system prompts and the query check's us
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
+
+from dial_deep_research.app.research.prompts import render_rules
+from dial_deep_research.app_properties import QualityRule, RuleStep
 
 if TYPE_CHECKING:
     from dial_deep_research.app.data_sources import DataSources
@@ -251,7 +255,7 @@ Examples:
   answer it briefly from your own knowledge, then steer back to clarifying or planning.
 - Keep momentum: do not ask obvious or low-value questions.
 
-## Data sources available to research
+{client_rules}## Data sources available to research
 
 Below are the data sources the research system can search. These are the ONLY
 data sources available — nothing outside this list is reachable during research.
@@ -384,12 +388,45 @@ the user wants months or exact days, they will say so.
 """
 
 
-def render_prep_agent_system(*, agent_name: str, today_date: str, data_sources: DataSources) -> str:
-    """The preparation agent's system prompt, carrying the turn's data-sources string, and the
-    instruction to plan around a failed list of datasets on a turn whose list failed."""
+# The channel's client rules for the preparation agent. The plan's no-calculation rule stays above
+# them, as the research steps' rule that nobody calculates stays above their client rules.
+PREP_CLIENT_RULES_BLOCK = """## Client-specific rules
+
+The rules below come from this deployment's configuration. They add to the instructions above, and
+where one is more specific than an instruction above, follow it. The one exception is the rule that
+the plan never asks for a calculation: no rule below overrides it. Apply them to the query and the
+plan you record with your tools, as well as to your messages.
+
+<client_rules>
+{rules}
+</client_rules>
+
+"""
+
+
+def render_prep_client_rules(client_rules: Sequence[QualityRule]) -> str:
+    """The client rules' preparation-agent parts, tagged, ending in a blank line. Empty when no
+    rule sets one, so the prompt shows no block and no sentence introducing one."""
+    rendered = render_rules(client_rules, step=RuleStep.PREPARATION_AGENT)
+    if not rendered:
+        return ""
+    return PREP_CLIENT_RULES_BLOCK.format(rules=rendered)
+
+
+def render_prep_agent_system(
+    *,
+    agent_name: str,
+    today_date: str,
+    data_sources: DataSources,
+    client_rules: Sequence[QualityRule],
+) -> str:
+    """The preparation agent's system prompt, carrying the turn's data-sources string, the
+    channel's client rules for the preparation agent, and the instruction to plan around a failed
+    list of datasets on a turn whose list failed."""
     return PREP_AGENT_SYSTEM.format(
         agent_name=agent_name,
         today_date=today_date,
+        client_rules=render_prep_client_rules(client_rules),
         data_sources=data_sources.text,
         dataset_list_failed_instruction=(
             DATASET_LIST_FAILED_INSTRUCTION if data_sources.dataset_list_failed else ""

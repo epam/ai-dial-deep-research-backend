@@ -848,17 +848,25 @@ def phrase_pattern(text: str, *, ignore_case: bool) -> re.Pattern[str]:
 
 
 class RuleStep(StrEnum):
-    """The research steps a quality rule can instruct. Each value is the rule's field for it."""
+    """The steps a quality rule can instruct: the five research steps and the preparation agent,
+    which only client rules instruct. Each value is the rule's field for it."""
 
     RESEARCH_AGENT = "research_agent"
     RESEARCH_REVIEW = "research_review"
     REPORT_WRITER = "report_writer"
     REPORT_REVIEW_BLIND = "report_review_blind"
     REPORT_REVIEW_GROUNDED = "report_review_grounded"
+    PREPARATION_AGENT = "preparation_agent"
+
+
+# The steps that run after the plan is approved, which the application's generic rules instruct.
+RESEARCH_STEPS: tuple[RuleStep, ...] = tuple(
+    step for step in RuleStep if step is not RuleStep.PREPARATION_AGENT
+)
 
 
 class QualityRule(BaseModel):
-    """One rule, as the instruction it gives each research step.
+    """One rule, as the instruction it gives each step.
 
     A rule's parts live together so that they cannot drift apart: what the research agent is asked
     to retrieve, what research review counts as a gap, what the writer presents and what a report
@@ -910,16 +918,25 @@ class QualityRule(BaseModel):
         " on removing excluded content and the check that every fact of the question is answered"
         " both rely on it. Set at most one of report_review_blind and report_review_grounded.",
     )
+    preparation_agent: str | None = Field(
+        default=None,
+        min_length=1,
+        description="What the preparation agent does for this rule. Before research starts, it"
+        " restates the user's query, writes the research plan and talks to the user. Set this part"
+        " for a rule that must hold in the query, the plan and those messages as well as in the"
+        " report, such as a term the channel never uses. Only client rules set it.",
+    )
     forbidden_phrases: list[str] = Field(
         default_factory=list,
-        description="Phrases that the report must not use, for a rule about a term the channel"
-        " never uses. Before Deep Research delivers the report, it looks for each phrase, ignoring"
-        " case and treating spaces, line breaks, hyphens and dashes between its words alike. A"
-        " small model then rewords each sentence that uses a phrase as this rule's report_writer"
-        " part says. A phrase stays only in the name of a source: a publication, a publication"
-        " series, a dataset or a data series. It does not stay in a quotation, also when the"
-        " sources or the user wrote the phrase. The research query and the plan are not checked."
-        " Set report_writer with it. Only client rules set it.",
+        description="Phrases that the report, the research query and the plan must not use, for a"
+        " rule about a term the channel never uses. Before Deep Research shows one of these texts,"
+        " it looks for each phrase, ignoring case and treating spaces, line breaks, hyphens and"
+        " dashes between its words alike. A small model then rewords each sentence that uses a"
+        " phrase as this rule's report_writer part says, or its preparation_agent part for the"
+        " query and the plan. A phrase stays only in the name of a source: a publication, a"
+        " publication series, a dataset or a data series. It does not stay in a quotation, also"
+        " when the sources or the user wrote the phrase. Set report_writer or preparation_agent"
+        " with it. Only client rules set it.",
     )
     allowed_names: list[str] = Field(
         default_factory=list,
@@ -976,11 +993,11 @@ class QualityRule(BaseModel):
             raise ValueError(
                 f"quality rule {self.name!r} sets allowed_names without forbidden_phrases"
             )
-        if self.forbidden_phrases and self.report_writer is None:
-            # The rewording follows the writer part, so a rule with phrases needs it.
+        if self.forbidden_phrases and self.report_writer is None and self.preparation_agent is None:
+            # The rewording follows one of these two parts, so a rule with phrases needs one.
             raise ValueError(
-                f"quality rule {self.name!r} sets forbidden_phrases without report_writer, which"
-                " says what to write instead"
+                f"quality rule {self.name!r} sets forbidden_phrases without report_writer or"
+                " preparation_agent, which say what to write instead"
             )
         for name in self.allowed_names:
             # A name without a phrase exempts nothing, so it is a mistake in the configuration.
@@ -1028,10 +1045,10 @@ class Prompts(BaseModel):
         description="This channel's own rules: what the research steps must do differently for this"
         " channel's sources, such as how its datasets document their methodology, which tool"
         " lists its documents, or which metadata key holds a publication's date. Each rule gives"
-        " any of the five steps an instruction: the research agent, research review, the report"
-        " writer, and one of the two report reviews. A step's prompt shows these rules after the"
-        " application's generic rules, and a client rule is followed where it is more specific than"
-        " a generic one. Rule names must be unique.",
+        " any of these steps an instruction: the preparation agent, the research agent, research"
+        " review, the report writer, and one of the two report reviews. A research step's prompt"
+        " shows these rules after the application's generic rules, and a client rule is followed"
+        " where it is more specific than a generic one. Rule names must be unique.",
     )
 
     @model_validator(mode="after")

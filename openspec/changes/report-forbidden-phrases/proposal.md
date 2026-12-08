@@ -2,21 +2,24 @@
 
 ## Why
 
-A client rule can ask the writer and the reviews not to use a phrase. Both are models, so the
-phrase still reaches the user now and then. The last permitted report version also reaches the
-user with no review at all. The channel's own source names can hold the same phrase, such as a
-data series or a publication title. There, the user must see the name as the source writes it.
+A client rule can ask the writer, the reviews and the preparation agent not to use a phrase. All
+of them are models, so the phrase still reaches the user now and then. The last permitted report
+version also reaches the user with no review at all. The channel's own source names can hold the
+same phrase, such as a data series or a publication title. There, the user must see the name as the
+source writes it.
 
 ## What Changes
 
 - **A client rule lists the phrases it forbids** in two new optional fields: `forbidden_phrases`,
   and `allowed_names` for names that always keep a phrase. The phrases live in the rule that says
   what to write instead, so the two cannot drift apart.
-- **The app guards the delivered report**, once per turn on whichever draft the report loop
-  settled on. The guard does not run inside the report loop, and a draft under review is judged by
-  the reviews alone. The research record keeps each draft as the writer wrote it.
-- **The query and the plan are not checked.** The plan keeps the user's wording, and the sources
-  use the phrase, so research that searches under the plan's words finds them.
+- **The app guards the text the user sees**: the delivered report, once per turn on whichever draft
+  the report loop settled on, and the query and the plan that `update_query` and `update_plan`
+  record. The guard does not run inside the report loop, and a draft under review is judged by the
+  reviews alone. The research record keeps each draft as the writer wrote it.
+- **The query and the plan use the channel's term, also when the user wrote the phrase.** Research
+  still searches the sources under the phrase they use: that is the research agent's part of the
+  client rule, not the plan's wording.
 - **A phrase stays only in a source name**: the name of a publication, a publication series, a
   dataset or a data series. A phrase in a quotation is changed like any other use, also when a
   source or the user wrote it.
@@ -32,19 +35,28 @@ data series or a publication title. There, the user must see the name as the sou
   and source name. When the part writes a source name in another case, the app changes the case
   of its letters to the sources'. A failed answer is asked about once more, then the part stays as
   written and a WARNING is logged.
+- **The preparation agent's own messages stay prompt-only.** They are streamed as they are written,
+  so the app cannot check them before the user reads them. The plan block that the agent presents
+  verbatim comes from `update_plan`, so it is checked.
 
 ## Capabilities
 
 ### New Capabilities
 
 - `forbidden-phrases`: the guard that keeps a client rule's forbidden phrases out of the delivered
-  report, and keeps them in source names.
+  report, the query and the plan, and keeps them in source names.
 
 ### Modified Capabilities
 
 - `application-config-schema`: a client rule may list forbidden phrases and allowed names.
+- `clarification-and-plan-alignment`: the preparation flow makes a fourth kind of LLM call, the
+  phrase guard.
 - `research-execution`: the phrase guard is the second permitted transformation of the settled
   draft, before the citation step.
+
+The deltas for `application-config-schema` and `clarification-and-plan-alignment` modify
+requirements that the change `preparation-client-rules` also modifies, and build on its text. This
+change is archived after that one.
 
 ## Impact
 
@@ -52,6 +64,8 @@ data series or a publication title. There, the user must see the name as the sou
 - `src/dial_deep_research/app/phrase_guard.py`: the guard.
 - `src/dial_deep_research/app/research/report_guard.py`, `runner.py`: the report's sources and the
   check at delivery.
+- `src/dial_deep_research/app/preparation/agent.py`, `tools.py`: the check in `update_query` and
+  `update_plan`.
 - `docs/generated-app-schema.json`, `docs/architecture.md`.
 - Every environment needs a deployment of `gpt-5.6-luna`, the guard's model (it may be renamed with
   `LLM_MODELS_GPT_5_6_LUNA`).

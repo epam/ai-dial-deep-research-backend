@@ -48,7 +48,7 @@ from dial_deep_research.app.data_sources import DataSources
 from dial_deep_research.app.glossary import read_definitions, read_term_list
 from dial_deep_research.app.history import CrossTurnPrepState
 from dial_deep_research.app.mcp_tools import load_mcp_tools
-from dial_deep_research.app.phrase_guard import PhraseGuard
+from dial_deep_research.app.phrase_guard import GuardTarget, PhraseGuard
 from dial_deep_research.app_properties import (
     ApplicationProperties,
     ServerGlossary,
@@ -472,7 +472,9 @@ class ResearchRunner:
             references_tables=properties.references_tables,
             glossary=glossary,
             data_sources=data_sources,
-            phrase_guard=PhraseGuard(rules=properties.prompts.client_rules),
+            phrase_guard=PhraseGuard(
+                rules=properties.prompts.client_rules, target=GuardTarget.REPORT
+            ),
         )
 
     async def _stream_graph(

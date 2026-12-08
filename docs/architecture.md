@@ -75,7 +75,9 @@ descriptions alone. The research agent and the playground agent are also told wh
 calls failed, so they call those tools themselves, at most three times each; the research agent is
 also told not to repeat a call whose answer the string already shows. When the list of datasets
 failed, the preparation agent is told to plan a search of the available datasets instead of naming
-them.
+them. The preparation agent's prompt also carries the channel's client rules that give it a part,
+in a `<client_rules>` block, and no generic quality rule (see
+[source-selection](../openspec/specs/source-selection/spec.md)).
 
 The playground has a completion of its own and runs the same fetch at the start of its turn. The
 fetched data is never persisted: the next turn fetches it again.
@@ -133,6 +135,9 @@ sequenceDiagram
         Note over A: every turn starts with the<br/>data-sources fetch, whose string<br/>the agent's prompt carries
         A->>T: update_query "restated or refined query"
         Note over T: a new query discards<br/>any plan and its approval
+        opt a client rule forbids a phrase the query uses
+            T->>L: phrase guard rewords that sentence
+        end
         T->>L: clarity check
         L-->>T: clarifying questions, or none
         T-->>A: questions to relay, or "query is clear"
@@ -145,6 +150,9 @@ sequenceDiagram
     loop one turn per exchange, until the plan is approved
         A->>T: update_plan [steps]
         Note over T: gate: requires a clear query
+        opt a client rule forbids a phrase a step uses
+            T->>L: phrase guard rewords that sentence
+        end
         T-->>A: recorded query + plan
         A-->>C: query + plan verbatim + state (plan recorded)
         C-->>U: plan to review
@@ -504,8 +512,9 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   revision. Code finds each use and splits the draft into sentences, headings and table cells; only
   the parts with a use outside a known source name go to a small model, which keeps or rewords
   each; code checks each answer. A phrase stays only in a source name, not in a quotation. The
-  drafts in `reports` stay as the writer wrote them, and the query and the plan are not checked.
-  The [forbidden-phrases](../openspec/specs/forbidden-phrases/spec.md) spec owns the rules.
+  drafts in `reports` stay as the writer wrote them. The same guard checks the query and the steps
+  that `update_query` and `update_plan` record, also when the user wrote the phrase. The
+  [forbidden-phrases](../openspec/specs/forbidden-phrases/spec.md) spec owns the rules.
 - **Report delivery** (`ResearchRunner._deliver_report`, `app/research/citations.py`,
   `app/research/references.py`, `app/research/file_sharing.py`,
   `app/research/document_metadata.py`,

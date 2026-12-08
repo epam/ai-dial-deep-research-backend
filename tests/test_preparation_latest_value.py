@@ -11,7 +11,10 @@ _TEXT = "Publications: the quarterly economic bulletin."
 
 def _rendered_prompt() -> str:
     prompt = prep_prompts.render_prep_agent_system(
-        agent_name="ACME", today_date="2026-10-28", data_sources=DataSources(text=_TEXT)
+        agent_name="ACME",
+        today_date="2026-10-28",
+        data_sources=DataSources(text=_TEXT),
+        client_rules=[],
     )
     return " ".join(prompt.split())
 

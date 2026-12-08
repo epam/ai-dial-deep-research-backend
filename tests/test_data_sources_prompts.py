@@ -83,7 +83,7 @@ def _instructions(
 
 def test_the_preparation_agent_carries_the_data_sources_string() -> None:
     prompt = render_prep_agent_system(
-        agent_name="ACME", today_date="2026-09-27", data_sources=_sources()
+        agent_name="ACME", today_date="2026-09-27", data_sources=_sources(), client_rules=[]
     )
     assert f"<data_sources>\n{_TEXT}\n</data_sources>" in prompt
     assert prep_prompts.DATASET_LIST_FAILED_INSTRUCTION not in prompt
@@ -91,7 +91,10 @@ def test_the_preparation_agent_carries_the_data_sources_string() -> None:
 
 def test_a_failed_list_gives_the_preparation_agent_the_planning_instruction() -> None:
     prompt = render_prep_agent_system(
-        agent_name="ACME", today_date="2026-09-27", data_sources=_sources(list_failed=True)
+        agent_name="ACME",
+        today_date="2026-09-27",
+        data_sources=_sources(list_failed=True),
+        client_rules=[],
     )
     assert prep_prompts.DATASET_LIST_FAILED_INSTRUCTION in prompt
     assert "Search the available datasets for" in prompt
@@ -100,14 +103,20 @@ def test_a_failed_list_gives_the_preparation_agent_the_planning_instruction() ->
 
 def test_a_channel_without_a_dataset_server_gives_no_planning_instruction() -> None:
     prompt = render_prep_agent_system(
-        agent_name="ACME", today_date="2026-09-27", data_sources=DataSources(text=_TEXT)
+        agent_name="ACME",
+        today_date="2026-09-27",
+        data_sources=DataSources(text=_TEXT),
+        client_rules=[],
     )
     assert prep_prompts.DATASET_LIST_FAILED_INSTRUCTION not in prompt
 
 
 def test_no_preparation_prompt_tells_the_model_to_call_a_dataset_tool() -> None:
     agent_prompt = render_prep_agent_system(
-        agent_name="ACME", today_date="2026-09-27", data_sources=_sources(list_failed=True)
+        agent_name="ACME",
+        today_date="2026-09-27",
+        data_sources=_sources(list_failed=True),
+        client_rules=[],
     )
     clarity_prompt = prep_prompts.render_query_review_system(
         today_date="2026-09-27", data_sources=_TEXT

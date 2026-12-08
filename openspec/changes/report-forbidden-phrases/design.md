@@ -18,15 +18,16 @@ See proposal.md, "Why". Three facts shape the approach:
 
 **Goals:**
 
-- No forbidden phrase in the delivered report, outside a source name.
+- No forbidden phrase in the delivered report, the recorded query or the recorded plan, outside a
+  source name.
 - A source name keeps the exact wording and case the source gives it.
 - The rest of the text comes back byte for byte.
 
 **Non-Goals:**
 
-- The research query, the plan and the preparation agent's messages. The plan keeps the user's
-  wording. The sources use the phrase, and research searches them under the plan's words, so a
-  reworded plan could find less.
+- The preparation agent's streamed messages. The text reaches the client while the model writes
+  it. A check would have to hold the stream back to each sentence end, and then fix the stored
+  message as well.
 - Research. The research agent must still search the sources under the phrase they use.
 
 ## Decisions
@@ -88,9 +89,20 @@ inside the name stays, and it keeps a capital letter that opens the part.
 
 ### The phrases live in the client rule
 
-`forbidden_phrases` and `allowed_names` are fields of the `QualityRule` whose `report_writer`
-part says what to write instead. The guard's model reads that part. A separate channel-level list
-would be a second place to keep in step with the rule.
+`forbidden_phrases` and `allowed_names` are fields of the `QualityRule` whose `report_writer` or
+`preparation_agent` part says what to write instead. The guard's model reads that part. A
+separate channel-level list would be a second place to keep in step with the rule.
+
+### The query and the plan are checked where they are recorded
+
+`update_query` and `update_plan` record the checked text, so the clarity check, the plan block the
+agent presents and everything research reads later hold the channel's term. The user's own word
+for it does not stay: the channel asked for its term in everything Deep Research writes. Research
+still finds the sources that use the phrase, because the client rule's `research_agent` part tells
+it to search under that phrase too.
+
+Alternative: leave the plan in the user's wording, so that research searches under it. The user
+then reads the phrase the channel does not use in the plan they are asked to approve.
 
 ## Risks / Trade-offs
 
@@ -107,6 +119,10 @@ would be a second place to keep in step with the rule.
   delivered as written, and each failure logs a WARNING with the exception kind.
 - [A delivered rewording no review has seen] → The rewording changes one sentence, under the
   checks on numbers, markers and table bars. The reviews still judge everything else.
+- [The plan's guard call adds a few seconds to `update_plan`] → It runs only when a step uses a
+  phrase outside a known source name.
+- [Research searches only under the channel's term and finds less] → The client rule's
+  `research_agent` part names the phrase the sources use. A channel that forbids a phrase sets it.
 
 ## Migration Plan
 

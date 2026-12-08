@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from dial_deep_research.app_properties import (
+    RESEARCH_STEPS,
     GlossaryTools,
     QualityRule,
     ReportSection,
@@ -103,7 +104,13 @@ class GenericPolicy:
                     f"rule {rule.name!r} sets a grounded part, which its policy never renders: the"
                     " grounded review reads the policy's writer parts"
                 )
-            for step in RuleStep:
+            # The preparation agent's prompt renders client rules only.
+            if rule.preparation_agent is not None:
+                raise ValueError(
+                    f"rule {rule.name!r} sets a preparation_agent part, which only a client rule"
+                    " may set"
+                )
+            for step in RESEARCH_STEPS:
                 if rule.part(self.rule_step(step)) is None:
                     continue
                 if step not in self.headings:
