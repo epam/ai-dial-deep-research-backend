@@ -98,6 +98,11 @@ class GenericPolicy:
         if bool(self.terms) != (self.terms_name is not None):
             raise ValueError("a policy's terms and their name are set together")
         for rule in self.rules + self.glossary_rules:
+            if rule.forbidden_phrases:
+                # What a channel never says is the channel's own rule.
+                raise ValueError(
+                    f"rule {rule.name!r} sets forbidden_phrases, which only client rules set"
+                )
             if self.grounded_by_writer_parts and rule.report_review_grounded is not None:
                 raise ValueError(
                     f"rule {rule.name!r} sets a grounded part, which its policy never renders: the"

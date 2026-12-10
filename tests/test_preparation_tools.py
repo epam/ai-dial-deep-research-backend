@@ -21,6 +21,7 @@ from dial_deep_research.app.preparation.prompts import (
     QueryReviewResponse,
 )
 from dial_deep_research.app.preparation.tools import PrepTools
+from dial_deep_research.app_properties import ForbiddenPhrase
 
 pytestmark = pytest.mark.asyncio
 
@@ -343,3 +344,98 @@ async def test_an_approval_check_without_structured_output_fails_and_collects_no
 
     assert prep_tools.reviews.plan_reviews == []
     assert state.plan_approved is False
+
+
+# --- Forbidden phrases ---------------------------------------------------------------------------
+
+_JOBLESS_RATE = ForbiddenPhrase(phrase="jobless rate", replacement="unemployment rate")
+
+
+class _RecordingStructuredLLM(_FakeStructuredLLM):
+    """Records the messages each call received."""
+
+    def __init__(self, parsed: Any) -> None:
+        super().__init__(parsed)
+        self.calls: list[list[Any]] = []
+
+    def with_structured_output(
+        self, schema: type[Any], *, include_raw: bool = False
+    ) -> Runnable[Any, Any]:
+        async def call(messages: list[Any]) -> dict[str, Any]:
+            from langchain_core.messages import AIMessage
+
+            self.calls.append(messages)
+            return {"parsed": self._parsed, "parsing_error": None, "raw": AIMessage(content="")}
+
+        return RunnableLambda(call)
+
+
+async def test_the_recorded_query_uses_the_channels_term(monkeypatch: pytest.MonkeyPatch) -> None:
+    llm = _RecordingStructuredLLM(QueryReviewResponse(assessment="Settled.", questions=[]))
+    monkeypatch.setattr(tools_module, "get_chat_model", lambda model_config: llm)
+    state = CrossTurnPrepState()
+    update_query = PrepTools(
+        state, today_date="2026-08-21", data_sources="", forbidden_phrases=[_JOBLESS_RATE]
+    ).build()[0]
+
+    await update_query.coroutine(
+        query="What is the jobless rate of France in 2025?", runtime=_runtime()
+    )
+
+    assert state.current_query == "What is the unemployment rate of France in 2025?"
+    [messages] = llm.calls
+    human = messages[1][1]
+    assert "What is the unemployment rate of France in 2025?" in human
+    assert "jobless" not in human
+
+
+async def test_the_recorded_plan_uses_the_channels_term() -> None:
+    state = _clear_query_state()
+    update_plan = PrepTools(
+        state, today_date="2026-08-21", data_sources="", forbidden_phrases=[_JOBLESS_RATE]
+    ).build()[1]
+
+    message = await update_plan.coroutine(steps=["Find the jobless rate of France", "Compare."])
+
+    assert state.plan is not None
+    assert state.plan.steps == ["Find the unemployment rate of France", "Compare."]
+    assert "1. Find the unemployment rate of France" in message
+    assert "jobless" not in message
+
+
+async def test_without_forbidden_phrases_the_plan_is_recorded_as_written() -> None:
+    state = _clear_query_state()
+    update_plan = PrepTools(state, today_date="2026-08-21", data_sources="").build()[1]
+
+    await update_plan.coroutine(steps=["Find the jobless rate of France"])
+
+    assert state.plan is not None
+    assert state.plan.steps == ["Find the jobless rate of France"]
+
+
+async def test_the_preparation_agent_gives_the_tools_the_channels_phrases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dial_deep_research.app.data_sources import DataSources
+    from dial_deep_research.app.preparation import agent as agent_module
+    from dial_deep_research.app_properties import Prompts, QualityRule
+
+    received: dict[str, Any] = {}
+
+    class _CapturingTools(PrepTools):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            received.update(kwargs)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(agent_module, "PrepTools", _CapturingTools)
+    rule = QualityRule(name="Terms", forbidden_phrases=[_JOBLESS_RATE])
+    prompts = Prompts(client_name="ACME", agent_name="Analyst", client_rules=[rule])
+
+    agent_module.build_prep_agent(
+        CrossTurnPrepState(),
+        today_date="2026-08-21",
+        prompts=prompts,
+        data_sources=DataSources(text="The topics map."),
+    )
+
+    assert list(received["forbidden_phrases"]) == [_JOBLESS_RATE]

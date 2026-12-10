@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,12 +20,14 @@ from langchain.tools import ToolRuntime
 from langchain_core.messages import BaseMessage
 from langchain_core.tools import BaseTool, ToolException, tool
 
+from dial_deep_research.app.forbidden_phrases import Target, replace_in_texts
 from dial_deep_research.app.history import (
     Clarification,
     CrossTurnPrepState,
     Plan,
     is_failed_turn_note,
 )
+from dial_deep_research.app_properties import ForbiddenPhrase
 from dial_deep_research.utils.content import extract_text_from_content
 from dial_deep_research.utils.llm import (
     LLMModelConfig,
@@ -96,7 +99,9 @@ class PrepTools:
     """Builds the four control tools over the turn's shared `CrossTurnPrepState`.
 
     `state` is the live holder the tools mutate, and `reviews` collects each check's response;
-    the runner reads both back after the agent run to persist them.
+    the runner reads both back after the agent run to persist them. `forbidden_phrases` are the
+    channel's client rules' phrases, replaced in the query and the plan steps before they are
+    recorded.
     """
 
     def __init__(
@@ -105,11 +110,13 @@ class PrepTools:
         today_date: str,
         data_sources: str,
         reviews: PrepReviews | None = None,
+        forbidden_phrases: Sequence[ForbiddenPhrase] = (),
     ) -> None:
         self.state = state
         self.reviews = reviews if reviews is not None else PrepReviews()
         self._today = today_date
         self._data_sources = data_sources
+        self._forbidden_phrases = forbidden_phrases
 
     def build(self) -> list[BaseTool]:
         tools = [
@@ -137,6 +144,11 @@ class PrepTools:
             Returns clarifying questions to ask, or confirms the query is clear.
             Replacing the query discards any existing plan and approval.
             """
+            # Replaced before the check, so the check, the plan block and research read the
+            # recorded text.
+            [query] = replace_in_texts(
+                [query], phrases=self._forbidden_phrases, target=Target.QUERY
+            )
             conversation = _format_conversation(runtime.state["messages"])
             # include_raw exposes the call's token usage (incl. cached input) alongside the
             # parsed result; with it, parse failures surface as `parsing_error` instead of
@@ -200,6 +212,7 @@ class PrepTools:
             """
             if reason := _query_failure_reason(self.state):
                 raise ToolException(prompts.UPDATE_PLAN_BLOCKED.format(reason=reason))
+            steps = replace_in_texts(steps, phrases=self._forbidden_phrases, target=Target.PLAN)
             self.state.plan = Plan(steps=steps)
             # Renewed even when the steps equal the recorded ones, so a snapshot saved for an
             # earlier recording never matches a plan recorded after it.

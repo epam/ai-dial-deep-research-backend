@@ -94,7 +94,10 @@ ordering is enforced by the tools, not by the agent:
 
 Two of the tools make their own independent structured LLM calls — the clarity check inside
 `update_query`, and the approval reviewer inside `approve_plan`. The agent cannot approve its own
-plan, nor write the readiness flags: only tool code mutates `CrossTurnPrepState`.
+plan, nor write the readiness flags: only tool code mutates `CrossTurnPrepState`. `update_query` and
+`update_plan` record the query and each plan step with the client rules' forbidden phrases replaced
+(`app/forbidden_phrases.py`, see [forbidden-phrases](../openspec/specs/forbidden-phrases/spec.md)),
+so the clarity check, the plan block the agent presents and research all read the replaced text.
 
 Turns are stateless. Each turn rebuilds the preparation agent's history and `CrossTurnPrepState` from the
 request and persists its own state into the assistant message's `custom_content.state`; the same
@@ -229,9 +232,9 @@ flowchart TD
   non-streaming request, whose state the SDK drops; and the refusal of a conversation whose report
   was delivered.
 - **A turn never fails once its report is written.** Every step after the report loop settled a
-  draft absorbs its own failure and logs one WARNING: the citation step, appending the report, the
-  annotations, the citation log record and the final save, which makes no files call and saves the
-  closing state when the full state cannot be saved.
+  draft absorbs its own failure and logs one WARNING: the phrase replacement, the citation step,
+  appending the report, the annotations, the citation log record and the final save, which makes no
+  files call and saves the closing state when the full state cannot be saved.
 
 ### Resuming a failed research run
 
@@ -487,7 +490,8 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   writes the first draft and every revision, branching on whether a draft already exists.
   Research-agent, research-review and report-review output never become assistant content;
   research-agent tool calls surface as timed DIAL debug stages. What reaches the user is that draft
-  after the delivery step below, the one permitted transformation between the two.
+  after the two delivery steps below, the phrase replacement and then the citation step, the only
+  permitted transformations between the two.
 - **The added scope**: before the first draft, the report node makes one more LLM call. It gets
   only the research query and the approved plan, and it names what the plan asks for that the
   query does not, or answers "None". When it names something, the writer of every draft and both
@@ -497,12 +501,17 @@ The rest of the loop, in brief — each item is specified in the linked specs:
   keeps its cached prefix. "None" adds no message. A call that fails or gives no answer within 30
   seconds adds no message either, and the report goes on. Revisions and a resumed run reuse the
   stored answer. A debug stage, `[ADDED SCOPE]`, shows the answer or why there is none.
+- **Phrase replacement** (`app/forbidden_phrases.py`): on a channel whose client rules set
+  `forbidden_phrases`, the delivery first replaces each use of a phrase in the settled draft, a cited
+  publication title included. Code finds and replaces the uses, with no model call. A use stays only
+  inside a link address or a citation marker. The research record keeps the writer's drafts. See
+  [forbidden-phrases](../openspec/specs/forbidden-phrases/spec.md).
 - **Report delivery** (`ResearchRunner._deliver_report`, `app/research/citations.py`,
   `app/research/references.py`, `app/research/file_sharing.py`,
   `app/research/document_metadata.py`,
   `app/research/dataset_metadata.py`, `app/research/citation_lookups.py`): the citation step,
-  run once per turn between the graph finishing
-  and the report being appended. It makes three alterations to the settled draft, in this order:
+  run once per turn on the draft the phrase replacement produced, before the report is appended.
+  It makes three alterations to that draft, in this order:
   every hyperlink form goes (a link keeps its label, an image is dropped whole, an autolink or bare
   URL is deleted), then each convertible citation marker is replaced by an empty marker tag,
   `<cit data-id="…"></cit>`, then the References section is built and appended. Each kind of
@@ -731,7 +740,8 @@ The rest of the loop, in brief — each item is specified in the linked specs:
 - **Activity stage**: one DIAL stage is open at every moment of the research run, titled with what
   is happening right now. The runner opens the first before the graph starts; each later one
   replaces the one before it, which is what closes it — a stage name can only be appended to, never
-  rewritten. research-agent sets the title by calling `update_status`, and research-review, report
+  rewritten. research-agent sets the title by calling `update_status`, with the client rules'
+  forbidden phrases replaced in it, and research-review, report
   and report-review each set it on entry, so no LLM call in the graph runs behind a silent screen.
   The citation step replaces it once more after the graph finishes, and closes it before the report
   text is appended, so the content never arrives under an open stage; that step opens a stage only

@@ -122,7 +122,13 @@ at any level — they are carried to the user in a DIAL stage instead (see **rep
 (8b) report delivered without review — draft ordinal, the configured version budget, the draft's
 measured word count, owned by the report router: an exhausted budget makes no review call, so no
 report-reviewed event can carry it, and the router that decides the hand-off is where its research
-counterpart (7a) is owned too; (8c) report citations resolved — the number of distinct document ids
+counterpart (7a) is owned too; (8b') forbidden phrases replaced — the target (`report`, `query`,
+`plan` or `status`), the number of candidates, of candidates that stayed as written and of
+candidates replaced, and the duration, owned by the phrase replacement (see **forbidden-phrases**)
+and fired, for a text that holds at least one candidate, during preparation once per
+`update_query` call and once per `update_plan` call (counted over all its steps), during research
+once per status, and at delivery once for the report; its number places it with the report events,
+but its query, plan and status records come earlier in the turn; (8c) report citations resolved — the number of distinct document ids
 the step requested, which is the documents cited where a pill can be drawn rather than every
 document the report names, the number of those the file-sharing tool returned a URL for, the number
 of those a publication title resolved for through the document-metadata resource, the number of

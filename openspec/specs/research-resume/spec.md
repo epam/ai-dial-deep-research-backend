@@ -117,10 +117,11 @@ conversation whose report was delivered; and a closed choice, which takes no sta
 A report costs a whole research run, so once the report loop has settled a draft the turn SHALL
 complete without a protocol error, whatever fails after that point. A cancellation is the one
 exception, because the connection is gone. Every later step SHALL absorb its own failure, keep what
-it already did, and record the failure once (**logging-policy**): the citation step, appending the
-report, sending its annotations, recording the citation outcome, and saving the turn's state.
-Through StatGPT this decides whether the user gets the report at all, because StatGPT shows a
-report only when Deep Research's answer ends without an error and its state says research started.
+it already did, and record the failure once (**logging-policy**): the phrase replacement (see
+**forbidden-phrases**), the citation step, appending the report, sending its annotations, recording
+the citation outcome, and saving the turn's state. Through StatGPT this decides whether the user
+gets the report at all, because StatGPT shows a report only when Deep Research's answer ends without
+an error and its state says research started.
 
 The final save SHALL still close the conversation. It uploads no image: every image of its research
 record is a placeholder (**A research record's images are uploaded only when the run failed**),
@@ -158,8 +159,8 @@ report's content, so the report most likely did not reach the user either.
 #### Scenario: An unexpected failure in the citation step
 
 - **WHEN** the report loop settled a draft and the citation step raises outside its own passes
-- **THEN** the turn SHALL deliver the draft as the review settled it, and SHALL end without a
-  protocol error
+- **THEN** the turn SHALL deliver the replaced draft (see **forbidden-phrases**), and SHALL end
+  without a protocol error
 
 #### Scenario: A delivered report through StatGPT
 
@@ -167,6 +168,13 @@ report's content, so the report most likely did not reach the user either.
   of the full state then fails
 - **THEN** Deep Research's answer SHALL end without an error and carry a state whose
   research-started flag is set, so StatGPT shows the report to the user
+
+#### Scenario: A citation-step failure after a replacement
+
+- **WHEN** a client rule forbids "jobless rate", the settled draft writes "The jobless rate rose.",
+  and the citation step raises outside its own passes
+- **THEN** the turn SHALL deliver "The unemployment rate rose.", and SHALL end without a protocol
+  error
 
 ### Requirement: A turn's one state write falls back in a fixed order
 

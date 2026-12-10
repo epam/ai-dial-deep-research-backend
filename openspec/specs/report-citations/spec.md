@@ -1519,6 +1519,10 @@ call, and what to look for in the reply.
 
 ### Requirement: A citation failure costs the citations, never the report
 
+On a channel whose client rules forbid phrases, the phrase replacement runs first. In this
+requirement, the settled draft is the replaced draft (see **forbidden-phrases**): the draft the
+review settled on, after that replacement.
+
 No failure in the citation step SHALL fail the turn, discard the report, or delay it beyond the
 step's own work. On any of the following the app SHALL deliver the report with the affected markers
 left as text, and SHALL convert whatever remains:
@@ -1661,8 +1665,8 @@ turn.
 #### Scenario: An exception in the link pass delivers the settled draft
 
 - **WHEN** the link removal raises on the settled draft
-- **THEN** that draft SHALL be delivered exactly as the review settled it, no annotation and no
-  References section SHALL be emitted, the turn SHALL complete successfully, and one WARNING SHALL
+- **THEN** that draft SHALL be delivered exactly as the phrase replacement left it, no annotation
+  and no References section SHALL be emitted, the turn SHALL complete successfully, and one WARNING SHALL
   name the failure
 
 #### Scenario: An exception in the conversion keeps the link removal
@@ -2344,6 +2348,10 @@ citation failure costs the citations and never the report requires.
 The app SHALL run one citation step per turn, after the report review loop has settled on the draft
 to deliver (see **report-composition**) and before that draft's text is appended to the assistant
 message content. The step SHALL NOT run at all on a turn that delivers no report.
+
+On a channel whose client rules forbid phrases, the phrase replacement runs first. In this
+requirement, the settled draft is the replaced draft (see **forbidden-phrases**): the draft the
+review settled on, after that replacement.
 
 The step SHALL be the only thing that alters the settled draft, and it SHALL make exactly three
 kinds of alteration, in this order:
