@@ -1208,12 +1208,27 @@ A client rule is the channel's own rule, in the same shape as the application's 
   of `report_review_grounded` SHALL say that a check that keeps content out of the report belongs in
   `report_review_blind`, because the removal rule and the check that every fact of the question is
   answered both rely on the blind review knowing what is excluded (see **prohibited-content**).
+- `forbidden_phrases` — an optional list, empty by default, of the phrases the channel never uses.
+  Each item SHALL be an object with a required `phrase` and a required `replacement`, both strings
+  that are not blank, and SHALL reject unknown fields. The app replaces each use of `phrase` with
+  `replacement` in the delivered report, the recorded query, the recorded plan and the research
+  status lines, cited publication titles included (see **forbidden-phrases**). The field's
+  description SHALL say this, and SHALL say that the replacement runs after the writer and the
+  reviews, so the rule needs no `report_writer` part to ask for the replacement.
 
-Validation SHALL reject a rule that sets none of the five parts, since such a rule reaches no
-step, SHALL reject a rule that sets both `report_review_blind` and `report_review_grounded`, since a
-check is judged by one review, and SHALL reject two rules with the same `name`, since each step
-shows the parts under the
-name and a duplicate makes two rules indistinguishable. Each error SHALL name the offending rule.
+Validation SHALL reject a rule that sets none of the five parts and no forbidden phrase, since such
+a rule reaches no step, SHALL reject a rule that sets both `report_review_blind` and
+`report_review_grounded`, since a check is judged by one review, and SHALL reject two rules with the
+same `name`, since each step shows the parts under the name and a duplicate makes two rules
+indistinguishable. For the forbidden phrases, validation SHALL reject a phrase or a replacement with
+no word.
+
+Three configurations are not supported, and validation SHALL NOT check them: two phrases that
+share a word, such as "jobless" and "jobless rate" or "jobless rate" and "rate rise"; the same
+phrase in two spellings, such as "jobless rate" and "Jobless-rate"; and a replacement that holds
+a forbidden phrase. The result of the replacement is not specified for them.
+
+Each error SHALL name the offending rule.
 
 The field description SHALL tell the admin what a client rule is for: what a step must do
 differently for this channel's sources, such as how its datasets document their methodology. It
@@ -1238,8 +1253,8 @@ where it is more specific.
 #### Scenario: A client rule with no part is rejected
 
 - **WHEN** `prompts.client_rules` holds a rule that sets only `name`
-- **THEN** validation SHALL raise a pydantic `ValidationError` naming that rule and stating that at
-  least one part must be set
+- **THEN** validation SHALL raise a pydantic `ValidationError` naming that rule and stating that it
+  sets no part and no forbidden phrase
 
 #### Scenario: An empty part is rejected
 
@@ -1272,3 +1287,9 @@ where it is more specific.
 - **WHEN** a client rule sets both `report_review_blind` and `report_review_grounded`
 - **THEN** validation SHALL raise a pydantic `ValidationError` naming the rule and stating that a
   rule sets at most one of the two
+
+#### Scenario: A client rule with only forbidden phrases validates
+
+- **WHEN** a client rule sets only `name` and `forbidden_phrases: [{phrase: "jobless rate",
+  replacement: "unemployment rate"}]`
+- **THEN** validation SHALL succeed

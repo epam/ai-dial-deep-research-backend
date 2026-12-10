@@ -508,12 +508,16 @@ surface as DIAL stages, and report-review's findings SHALL surface as a DIAL sta
 carries what the user needs to see about how the answer was produced. A blank-line separator SHALL precede the report only when text was already streamed
 into the assistant content earlier in the same turn.
 
-What is appended is the settled draft **after the citation step**, which removes the hyperlinks the
-report may not carry, replaces each convertible citation marker with that citation's marker tag,
-appends the References section, and leaves every other character alone (see the **report-citations**
-capability). That step is the single permitted transformation between the draft
-the review settled on and the text the user reads; nothing else may alter a settled draft, and the
-annotations it emits SHALL be the only other thing the app adds to the message alongside that text.
+What is appended is the settled draft after two steps, in this order. First, on a channel whose
+client rules forbid phrases, the **phrase replacement** replaces each use of a forbidden phrase outside markup, and
+leaves every other character alone; its result is the
+**replaced draft** (see **forbidden-phrases**). Then the **citation step**, on the replaced draft,
+removes the hyperlinks the report may not carry, replaces each convertible citation marker with that
+citation's marker tag, appends the References section, and leaves every other character alone (see
+the **report-citations** capability). These two steps are the only permitted transformations between
+the draft the review settled on and the text the user reads; nothing else may alter a settled draft,
+and the annotations the citation step emits SHALL be the only other thing the app adds to the
+message alongside that text.
 
 **The report SHALL be delivered as assistant message content, never as an attachment.** A citation
 pill is drawn only inside the assistant message bubble, where the client injects it while rendering
@@ -537,7 +541,7 @@ that row's name exactly as it loses the source's inline citations.
 #### Scenario: Report is the assistant answer
 
 - **WHEN** the report review loop settles on a draft
-- **THEN** exactly that draft's text SHALL be appended to the assistant message content as the answer — with each converted citation's marker replaced by its marker tag, every unconverted citation marker in place as written, and the app-built references section decoding them
+- **THEN** exactly that draft's text SHALL be appended to the assistant message content as the answer — with each use of a forbidden phrase outside markup replaced, each converted citation's marker replaced by its marker tag, every unconverted citation marker in place as written, and the app-built references section decoding them
 
 #### Scenario: The writer is not asked to write the references section
 
@@ -636,6 +640,13 @@ that row's name exactly as it loses the source's inline citations.
 
 - **WHEN** a report is written on a channel that configures no glossary
 - **THEN** the writer's instructions SHALL NOT mention the glossary citation form
+
+#### Scenario: The phrase replacement runs before the citation step
+
+- **WHEN** a client rule forbids "jobless rate", and the settled draft writes "The jobless rate rose
+  [doc 3, page 2]."
+- **THEN** the citation step SHALL receive "The unemployment rate rose [doc 3, page 2].", and the
+  research record SHALL keep the draft as the writer wrote it
 
 ### Requirement: Research executes autonomously within a single turn
 

@@ -39,6 +39,7 @@ from dial_deep_research.app.research.source_selection import (
 )
 from dial_deep_research.app_properties import (
     DEFAULT_REPORT_STRUCTURE,
+    ForbiddenPhrase,
     QualityRule,
     RuleStep,
 )
@@ -153,6 +154,16 @@ def test_a_writer_parts_policy_rejects_a_grounded_part() -> None:
             rules=(QualityRule(name="Checked", report_review_grounded="Check it."),),
             grounded_by_writer_parts=True,
         )
+
+
+def test_a_generic_rule_with_forbidden_phrases_is_rejected() -> None:
+    rule = QualityRule(
+        name="Terms",
+        report_writer="Write unemployment rate.",
+        forbidden_phrases=[ForbiddenPhrase(phrase="jobless rate", replacement="unemployment rate")],
+    )
+    with pytest.raises(ValueError, match="rule 'Terms' sets forbidden_phrases"):
+        GenericPolicy(headings={RuleStep.REPORT_WRITER: ("Writing", "Write so.")}, rules=(rule,))
 
 
 def test_a_policy_with_terms_needs_them_for_every_step_it_renders() -> None:

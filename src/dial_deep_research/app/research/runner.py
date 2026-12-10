@@ -10,7 +10,8 @@ append-only, so no draft may reach the choice while the loop runs — the report
 the graph finishes, from its final state. Research-agent reasoning and both reviews' structured
 output never become content.
 
-Between the graph finishing and the report being appended, the runner runs the citation step:
+Between the graph finishing and the report being appended, the runner replaces the client rules'
+forbidden phrases in the settled draft (see `forbidden_phrases.py`), then runs the citation step:
 the hyperlinks a report may not carry are removed, each convertible citation marker becomes a
 marker tag, the References section is built from the metadata the step resolved, and the
 annotations claiming those tags are emitted once the text is appended (see `citations.py`,
@@ -45,11 +46,13 @@ from pydantic import BaseModel, Field
 
 from dial_deep_research.app.data_source_calls import InvalidResultError
 from dial_deep_research.app.data_sources import DataSources
+from dial_deep_research.app.forbidden_phrases import Target, forbidden_phrases_of, replace_in_texts
 from dial_deep_research.app.glossary import read_definitions, read_term_list
 from dial_deep_research.app.history import CrossTurnPrepState
 from dial_deep_research.app.mcp_tools import load_mcp_tools
 from dial_deep_research.app_properties import (
     ApplicationProperties,
+    ForbiddenPhrase,
     ServerGlossary,
     ServerReferencesTable,
 )
@@ -356,6 +359,9 @@ class ResearchRunner:
         self._agent_messages: list[BaseMessage] | None = None
         self._running_node = _RESEARCH_AGENT_NODE
         self._data_queries: DataQueryStore | None = None
+        # The client rules' forbidden phrases, replaced in each status title and in the settled
+        # draft (see `forbidden_phrases.py`). Set when the run starts.
+        self._phrases: Sequence[ForbiddenPhrase] = ()
 
     async def run(
         self,
@@ -377,6 +383,7 @@ class ResearchRunner:
         from it. Its messages count as already seen, so a tool call the failed run made never
         gets a stage again.
         """
+        self._phrases = forbidden_phrases_of(properties.prompts.client_rules)
         loaded = await load_mcp_tools(mcp_servers=properties.mcp_servers, bearer_token=bearer_token)
         self._data_queries = loaded.data_queries
         if resumed is not None:
@@ -550,6 +557,9 @@ class ResearchRunner:
         annotations follow the content: the client reads them off a finished message, and a
         marker tag no annotation claims is shown to the reader as text.
 
+        Before the citation step, the client rules' forbidden phrases are replaced in the settled
+        draft; the citation step and its failure fallback both get the replaced draft.
+
         Once the draft is settled nothing here fails the turn, because a report costs a whole
         research run: every step absorbs its own failure, keeps what it already did and logs one
         WARNING. Only a cancellation propagates.
@@ -558,10 +568,17 @@ class ResearchRunner:
             self._close_activity(Status.COMPLETED)
             return
 
+        # Never raises: a failed replacement leaves the draft as the review settled it.
+        [draft] = replace_in_texts(
+            [self._report],
+            phrases=self._phrases,
+            target=Target.REPORT,
+            glossary=glossary is not None,
+        )
         started_at = time.monotonic()
         try:
             delivery = await self._run_citation_step(
-                self._report,
+                draft,
                 file_sharing_tool=file_sharing_tool,
                 configured_tool_name=configured_tool_name,
                 lookups=lookups,
@@ -576,11 +593,10 @@ class ResearchRunner:
             )
         except Exception as error:
             # The step catches the failures of its own passes, so this is a failure outside
-            # them; the draft goes out as the review settled it.
+            # them; the draft goes out as the phrase replacement left it.
             self._warn_citation_failure(kind=_KIND_CITATION_STEP_FAILED, error=error)
             delivery = _ReportDelivery(
-                text=self._report,
-                markers_left=_count_markers(self._report, glossary=glossary is not None),
+                text=draft, markers_left=_count_markers(draft, glossary=glossary is not None)
             )
         except BaseException:
             # A cancelled turn. The stage closes as failed, as the graph's does.
@@ -1133,6 +1149,8 @@ class ResearchRunner:
             return
         title = _STATUS_JOIN.join(text for text in (s.strip() for s in statuses) if text)
         if title:
+            # The status reaches the user only as this title, so the phrases are replaced here.
+            [title] = replace_in_texts([title], phrases=self._phrases, target=Target.STATUS)
             self._set_activity(title)
 
     def _log_status_misuse(self, *, status_count: int, tool_call_count: int) -> None:

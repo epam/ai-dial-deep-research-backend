@@ -66,16 +66,16 @@ never keeps what its own tool calls wrote.
 
 ### Requirement: update_query sets the working query and runs an independent clarity check
 
-The `update_query(query)` tool SHALL, atomically: set the working query; reset any
-recorded plan together with its plan id, and clear the plan-approved flag; and run an independent LLM check
-that judges whether the request is specific enough to research, recording the
-resulting clarifying questions (an empty list meaning the request is clear). The
-clarity check SHALL consider the conversation history together with the candidate
-query. Every material dimension — intent, region, time period, and focus — SHALL be settled before
-the request passes, and the check SHALL NOT inject assumed defaults into the query. A material
-dimension that was previously asked but not addressed by the user SHALL be asked again rather than
-dropped. The check SHALL NOT assess data-source availability, and SHALL NOT ask obvious or
-low-value questions.
+The `update_query(query)` tool SHALL, atomically: set the working query, with each forbidden phrase
+of the channel's client rules replaced (see **forbidden-phrases**); reset any recorded plan together
+with its plan id, and clear the plan-approved flag; and run an independent LLM check that judges
+whether the request is specific enough to research, recording the resulting clarifying questions (an
+empty list meaning the request is clear). The clarity check SHALL consider the conversation history
+together with the query as it is recorded. Every material dimension — intent, region, time period,
+and focus — SHALL be settled before the request passes, and the check SHALL NOT inject assumed
+defaults into the query. A material dimension that was previously asked but not addressed by the
+user SHALL be asked again rather than dropped. The check SHALL NOT assess data-source availability,
+and SHALL NOT ask obvious or low-value questions.
 
 The check SHALL resolve the time period itself, without a question, in each of these cases:
 
@@ -161,6 +161,13 @@ the agent writes the query when it makes that call.
   dates between which the forecasts were made
 - **THEN** the clarity check SHALL record a question asking for that date range
 
+#### Scenario: The recorded query uses the channel's term
+
+- **WHEN** a client rule forbids "jobless rate" with the replacement "unemployment rate", and the
+  agent calls `update_query` with "What is the jobless rate of France in 2025?"
+- **THEN** the working query SHALL be "What is the unemployment rate of France in 2025?", and the
+  clarity check SHALL receive that query
+
 ### Requirement: A span of years counted back from today ends with the current year
 
 A span of N years counted back from today ("the last N years", "the past N years") SHALL end with
@@ -216,8 +223,8 @@ years computed from today's date.
 
 ### Requirement: update_plan records the plan; the agent presents the query and plan verbatim after each edit
 
-The `update_plan(steps)` tool SHALL record the agent-authored research plan into
-`CrossTurnPrepState` with a fresh plan id, and reset the plan-approved flag. The plan id is
+The `update_plan(steps)` tool SHALL record the agent-authored research plan, with each forbidden
+phrase of each step replaced (see **forbidden-phrases**), into `CrossTurnPrepState` with a fresh plan id, and reset the plan-approved flag. The plan id is
 renewed on every call, even when the steps equal the recorded ones, so a snapshot
 saved for an earlier plan never matches a plan recorded after it
 (**research-resume**). The plan SHALL be stored as an
@@ -261,6 +268,13 @@ follow-up.)
 #### Scenario: Plan rejected while clarifications are outstanding
 - **WHEN** the agent calls `update_plan` while clarifying questions are still outstanding (or no clarity check has run)
 - **THEN** the call SHALL fail with an error indicating clarifications must be resolved first, and no plan SHALL be recorded
+
+#### Scenario: The recorded plan uses the channel's term
+
+- **WHEN** a client rule forbids "jobless rate" with the replacement "unemployment rate", and the
+  agent calls `update_plan` with the step "Find the jobless rate of France"
+- **THEN** the recorded step and the step in the returned block SHALL be "Find the unemployment
+  rate of France"
 
 ### Requirement: The plan never asks for a calculation
 
