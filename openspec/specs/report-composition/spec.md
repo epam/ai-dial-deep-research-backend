@@ -1094,18 +1094,18 @@ the research was thorough among what it does not judge, and SHALL NOT list wheth
 to its source, which is what it judges.
 
 Once the loop has settled on the draft to deliver, that draft's wording is final: no later step may
-rewrite, shorten, reorder, or reformat it. The one permitted exception is the citation step, which
-replaces each citation marker it converts into an inline citation annotation with that citation's
-marker tag and changes nothing else (see the **report-citations** capability). The review step
-judges
-the draft with its markers in place, which is the form the citation rules are written against.
+rewrite, shorten, reorder, or reformat it. Two later steps are permitted, in this order. The phrase
+replacement replaces each use of a forbidden phrase of the channel's client rules outside markup and changes nothing else (see **forbidden-phrases**). The citation step replaces each citation
+marker it converts into an inline citation annotation with that citation's marker tag and changes
+nothing else (see the **report-citations** capability). The review step judges the draft with its
+markers in place, which is the form the citation rules are written against.
 
 #### Scenario: Approved first draft is delivered as judged
 
 - **WHEN** the review step approves the first draft
 - **THEN** that draft SHALL be delivered as the answer with no revision written and no rewording,
-  its only permitted difference from the judged text being the citation markers the citation step
-  replaced with marker tags
+  its only permitted differences from the judged text being the forbidden phrases the phrase
+  replacement replaced and the citation markers the citation step replaced with marker tags
 
 #### Scenario: Rejected draft is revised and judged again
 
