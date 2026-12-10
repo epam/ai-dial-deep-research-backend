@@ -7,6 +7,7 @@ from typing import Any
 from langchain.agents import create_agent
 
 from dial_deep_research.app.data_sources import DataSources
+from dial_deep_research.app.forbidden_phrases import forbidden_phrases_of
 from dial_deep_research.app.history import CrossTurnPrepState
 from dial_deep_research.app_properties import Prompts
 from dial_deep_research.utils.agent_logging import agent_logging_middleware
@@ -36,13 +37,15 @@ def build_prep_agent(
     tools (which close over `state`), never by the model. `prompts` is the instance's per-request
     prompt content, and `data_sources` the turn's data-sources fetch, whose string the agent and the
     query clarity check receive as the description of the channel's data sources.
-    `reviews`, when given, collects the whole response of each check for the turn's state.
+    `reviews`, when given, collects the whole response of each check for the turn's state. The
+    tools replace the client rules' forbidden phrases in the query and the plan they record.
     """
     tools = PrepTools(
         state=state,
         today_date=today_date,
         data_sources=data_sources.text,
         reviews=reviews,
+        forbidden_phrases=forbidden_phrases_of(prompts.client_rules),
     ).build()
     return create_agent(
         model=get_chat_model(LLMModelConfig()),

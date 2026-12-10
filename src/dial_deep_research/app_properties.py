@@ -11,6 +11,7 @@ artifact of the same schema, kept in sync by `scripts/dump_app_schema.py`.
 from __future__ import annotations
 
 import json
+import re
 from copy import deepcopy
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -828,6 +829,41 @@ DEFAULT_REPORT_STRUCTURE: list[ReportSection] = [
 ]
 
 
+# The characters that separate the words of a forbidden phrase where it is configured and where the
+# report uses it: white space, a hyphen, a soft hyphen, and the Unicode hyphens and dashes.
+PHRASE_WORD_SEPARATOR_CHARS = r"\s\-­‐-―"
+
+
+def phrase_words(text: str) -> list[str]:
+    """The words of a phrase: its parts between white space, hyphens and dashes."""
+    return [word for word in re.split(f"[{PHRASE_WORD_SEPARATOR_CHARS}]+", text) if word]
+
+
+class ForbiddenPhrase(BaseModel):
+    """A phrase that a channel never uses, and the term it uses instead."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    phrase: str = Field(
+        min_length=1,
+        description="The phrase. Its words are found in any case, with any white space, hyphen or"
+        " dash between them.",
+    )
+    replacement: str = Field(
+        min_length=1,
+        description="The term that replaces the phrase. It is written as configured, except that"
+        " the replacement copies the capitals of the use it replaces, and that a use written with"
+        " hyphens between its words gets the replacement's words joined with hyphens.",
+    )
+
+    @field_validator("phrase", "replacement")
+    @classmethod
+    def _validate_has_a_word(cls, value: str) -> str:
+        if not phrase_words(value):
+            raise ValueError("must hold at least one word")
+        return value
+
+
 class RuleStep(StrEnum):
     """The research steps a quality rule can instruct. Each value is the rule's field for it."""
 
@@ -891,6 +927,16 @@ class QualityRule(BaseModel):
         " on removing excluded content and the check that every fact of the question is answered"
         " both rely on it. Set at most one of report_review_blind and report_review_grounded.",
     )
+    forbidden_phrases: list[ForbiddenPhrase] = Field(
+        default_factory=list,
+        description="Phrases this channel never uses, each with the term it uses instead. The app"
+        " replaces each use of a phrase with its replacement in the delivered report, the recorded"
+        " research query, the recorded plan and the research status lines, cited publication"
+        " titles included. The replacement runs after the writer and the reviews, so this rule"
+        " needs no report_writer part to ask for the replacement. Not"
+        " supported: two phrases that share a word, one phrase in two spellings, and a replacement"
+        " that holds a forbidden phrase. Only client rules set it.",
+    )
 
     def part(self, step: RuleStep) -> str | None:
         """The rule's instruction to `step`, or `None` when it gives that step none."""
@@ -915,10 +961,10 @@ class QualityRule(BaseModel):
 
     @model_validator(mode="after")
     def _validate_some_part_is_set(self) -> QualityRule:
-        if all(self.part(step) is None for step in RuleStep):
+        if not self.forbidden_phrases and all(self.part(step) is None for step in RuleStep):
             raise ValueError(
-                f"quality rule {self.name!r} sets no part; set at least one of"
-                f" {[step.value for step in RuleStep]}"
+                f"quality rule {self.name!r} sets no part and no forbidden phrase; set at least"
+                f" one of {[*(step.value for step in RuleStep), 'forbidden_phrases']}"
             )
         return self
 

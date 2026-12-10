@@ -160,6 +160,54 @@ def test_client_rule_with_grounded_part_validates() -> None:
     assert rule.report_review_blind is None
 
 
+_FORBIDDEN = {"phrase": "jobless rate", "replacement": "unemployment rate"}
+
+
+def test_client_rule_with_only_forbidden_phrases_validates() -> None:
+    properties = ApplicationProperties.model_validate(
+        _with_client_rules([{"name": "Terms", "forbidden_phrases": [_FORBIDDEN]}])
+    )
+    (rule,) = properties.prompts.client_rules
+    (phrase,) = rule.forbidden_phrases
+    assert (phrase.phrase, phrase.replacement) == ("jobless rate", "unemployment rate")
+
+
+def test_forbidden_phrases_default_to_empty() -> None:
+    properties = ApplicationProperties.model_validate(
+        _with_client_rules([{"name": "Dates", "report_writer": "One."}])
+    )
+    assert properties.prompts.client_rules[0].forbidden_phrases == []
+
+
+def test_the_no_part_error_names_forbidden_phrases() -> None:
+    with pytest.raises(ValidationError, match="forbidden_phrases"):
+        ApplicationProperties.model_validate(
+            _with_client_rules([{"name": "Dates", "forbidden_phrases": []}])
+        )
+
+
+@pytest.mark.parametrize("field", ["phrase", "replacement"])
+@pytest.mark.parametrize("value", ["", "   ", "--", "–"])
+def test_a_forbidden_phrase_with_no_word_is_rejected(field: str, value: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        ApplicationProperties.model_validate(
+            _with_client_rules(
+                [{"name": "Terms", "forbidden_phrases": [{**_FORBIDDEN, field: value}]}]
+            )
+        )
+    assert any(err["loc"][-1] == field for err in excinfo.value.errors())
+
+
+def test_an_unknown_forbidden_phrase_field_is_rejected() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        ApplicationProperties.model_validate(
+            _with_client_rules(
+                [{"name": "Terms", "forbidden_phrases": [{**_FORBIDDEN, "allowed_names": []}]}]
+            )
+        )
+    assert any(err["type"] == "extra_forbidden" for err in excinfo.value.errors())
+
+
 def test_missing_prompts_is_rejected() -> None:
     with pytest.raises(ValidationError) as excinfo:
         ApplicationProperties.model_validate({})
