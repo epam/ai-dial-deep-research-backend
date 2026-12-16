@@ -811,7 +811,12 @@ def grounded_review_messages(
 _NUMBERED_ITEM = re.compile(r"^(\d+)[.)]\s+")
 
 # Markdown a model may wrap the bare answer in, and the punctuation that may end it.
-_ANSWER_WRAPPING = "`*_\"' "
+_ANSWER_FENCE = re.compile(
+    r"(?P<fence>```|~~~)(?:[ \t]*(?:text|plaintext|md|markdown))?[ \t]*\r?\n"
+    r"(?P<body>.*?)\r?\n[ \t]*(?P=fence)",
+    re.IGNORECASE | re.DOTALL,
+)
+_ANSWER_WRAPPING = "`*_\"'“”‘’ "
 _ANSWER_ENDING = ".!;:"
 
 # Deep enough for a line after "10. " to stay inside its Markdown list item.
@@ -837,7 +842,10 @@ def parse_review_items(text: str) -> list[str]:
     stripped = text.strip()
     if not stripped:
         raise EmptyReviewAnswerError("the review answered with no text")
-    bare = stripped.strip(_ANSWER_WRAPPING).rstrip(_ANSWER_ENDING).strip(_ANSWER_WRAPPING)
+    # Unwrap only to recognize an approval. Keep the original lines for actual findings.
+    fence = _ANSWER_FENCE.fullmatch(stripped)
+    candidate = fence["body"].strip() if fence else stripped
+    bare = candidate.strip(_ANSWER_WRAPPING).rstrip(_ANSWER_ENDING).strip(_ANSWER_WRAPPING)
     if bare.lower() == "no violations":
         return []
     items: list[str] = []
