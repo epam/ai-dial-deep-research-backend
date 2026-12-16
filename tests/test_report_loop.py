@@ -331,6 +331,26 @@ async def test_a_failed_revision_keeps_the_previous_draft(
     assert "tokens=n/a" in text  # no response to read usage from, marked unavailable like elsewhere
 
 
+async def test_revision_with_no_text_blocks_keeps_the_call_usage(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def writer(messages: list[BaseMessage]) -> AIMessage:
+        return AIMessage(
+            content=[{"type": "reasoning", "reasoning": "internal"}],
+            usage_metadata={"input_tokens": 50, "output_tokens": 8, "total_tokens": 58},
+        )
+
+    failures: list[nodes.ReportRevisionFailure] = []
+    node = _report_node(writer, monkeypatch, failures=failures)
+    with caplog.at_level(logging.WARNING, logger=nodes.__name__):
+        result = await node(_state(reports=["draft one"], report_reviews=[_round("Shorten it.")]))
+
+    assert result == {"report_revision_failed": True}
+    [failure] = failures
+    assert failure.error == "EmptyReportError"
+    assert "tokens=in:50, out:8" in caplog.text
+
+
 async def test_a_failed_first_draft_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
     # Nothing to fall back to: the turn fails and the DIAL error path carries it.
     llm = _FailingReportLLM()

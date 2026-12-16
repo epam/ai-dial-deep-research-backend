@@ -646,6 +646,10 @@ def added_scope_note(added_scope: str | None) -> str | None:
     return None if added_scope is None else ADDED_SCOPE_NOTE.format(added_scope=added_scope)
 
 
+class EmptyReportError(ValueError):
+    """The writer returned no report text."""
+
+
 def make_report_node(
     today_date: str,
     sections: Sequence[ReportSection],
@@ -725,14 +729,29 @@ def make_report_node(
                 )
             )
         draft_number = len(state["reports"]) + 1
+        usage: UsageMetadata | None = None
+        llm_duration: float | None = None
         llm_start = time.monotonic()
         try:
             response = await llm.ainvoke(report_messages)
-        except Exception as exc:
             llm_duration = time.monotonic() - llm_start
+            usage = response.usage_metadata
+            text = extract_text_from_content(response.content)
+            if not text.strip():
+                raise EmptyReportError("report writer returned no text")
+        except Exception as exc:
+            if llm_duration is None:
+                llm_duration = time.monotonic() - llm_start
             # Once a draft exists, no later failure may discard it: deliver the previous draft
             # and leave the loop. The first draft has nothing to fall back to, so it propagates.
             if previous_draft is None:
+                logger.info(
+                    "First report draft failed: duration=%.1fs messages=%d error=%s tokens=%s",
+                    llm_duration,
+                    len(report_messages),
+                    type(exc).__name__,
+                    format_token_usage(usage),
+                )
                 raise
             error = type(exc).__name__
             logger.warning(
@@ -744,7 +763,7 @@ def make_report_node(
                 llm_duration,
                 len(report_messages),
                 error,
-                format_token_usage(None),
+                format_token_usage(usage),
             )
             emit_revision_failed_stage(
                 ReportRevisionFailure(
@@ -755,8 +774,6 @@ def make_report_node(
             )
             return {"report_revision_failed": True}
 
-        llm_duration = time.monotonic() - llm_start
-        text = extract_text_from_content(response.content)
         logger.info(
             "Report generated: draft=%d duration=%.1fs messages=%d length=%d words=%d tokens=%s",
             draft_number,
@@ -764,7 +781,7 @@ def make_report_node(
             len(report_messages),
             len(text),
             count_report_words(text),
-            format_token_usage(response.usage_metadata),
+            format_token_usage(usage),
         )
         # No `AIMessage` into `research_agent_messages`: drafts stay out of the transcript, so a
         # rejected one is never re-sent to a model. Every draft is kept in `reports`, which the
