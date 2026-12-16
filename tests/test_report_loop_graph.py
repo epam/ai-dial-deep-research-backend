@@ -309,6 +309,34 @@ async def test_over_ceiling_draft_is_revised_despite_approval(
     assert stages[1].revision_instruction is None
 
 
+@pytest.mark.parametrize("blank", ["", "  \n\t"])
+@pytest.mark.parametrize("max_versions", [2, 3])
+async def test_blank_revision_keeps_the_previous_report(
+    monkeypatch: pytest.MonkeyPatch, blank: str, max_versions: int
+) -> None:
+    first = _draft("first answer")
+    compiled, llm, _ = _build(
+        monkeypatch,
+        drafts=[first, blank],
+        reviews=[ReportReview(report_violations=["shorten the answer"])],
+        max_report_versions=max_versions,
+    )
+    final = await _run(compiled)
+
+    assert final["reports"] == [first]
+    assert final["report_revision_failed"] is True
+    assert (llm.report_calls, llm.blind_review_calls) == (2, 1)
+
+
+@pytest.mark.parametrize("blank", ["", "  \n\t"])
+async def test_blank_first_draft_fails_instead_of_delivering_nothing(
+    monkeypatch: pytest.MonkeyPatch, blank: str
+) -> None:
+    compiled, _, _ = _build(monkeypatch, drafts=[blank], reviews=[], max_report_versions=1)
+    with pytest.raises(ValueError, match="report writer returned no text"):
+        await _run(compiled)
+
+
 async def test_failed_revision_delivers_the_previous_draft(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
