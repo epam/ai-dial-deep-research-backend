@@ -206,13 +206,23 @@ async def _run(compiled: Any) -> dict[str, Any]:
     return await compiled.ainvoke(_initial_state(), config={"recursion_limit": 50})
 
 
-async def test_approved_first_draft_ends_the_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "answer", ["No violations.", "“No violations.”", "```\nNo violations.\n```"]
+)
+async def test_approved_first_draft_ends_the_loop(
+    monkeypatch: pytest.MonkeyPatch, answer: str
+) -> None:
     compiled, llm, stages = _build(
-        monkeypatch, drafts=[_draft("short draft")], reviews=[ReportReview(report_violations=[])]
+        monkeypatch,
+        drafts=[_draft("short draft")],
+        reviews=[ReportReview(report_violations=[])],
+        grounded_answers=[answer],
+        max_report_versions=2,
     )
     final = await _run(compiled)
 
-    assert (llm.report_calls, llm.blind_review_calls) == (1, 1)
+    assert (llm.report_calls, llm.blind_review_calls, llm.grounded_review_calls) == (1, 1, 1)
+    assert final["report_reviews"][0].grounded_review == answer
     assert final["reports"] == [_draft("short draft")]
     assert len(stages) == 1
     assert stages[0].revision_instruction is None
